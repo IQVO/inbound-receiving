@@ -1,0 +1,726 @@
+# Interactions of inbound-receiving (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it consumes.
+#
+# Outbound rest / mcp / a2a interactions: NONE, by Hard rule 5 ("No outbound
+# calls to sibling contexts, ever"; ADR 0003). Product SKUs, pack levels, inbound
+# dock doors, the dock appointment, the visit arrival and the container stow
+# arrive only as events (see subscriptions). The MCP server and the A2A agent
+# are read-only and call nothing. The only invocation technology is
+# event.publish, through the transactional outbox (FanoutEncoder: every event
+# is written to the integration topic and to the analytics topic, ADR 0006).
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+  # --- RegisterAsn
+  - id: register-asn-publish-asn-registered
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.asn.ASNRegistered }
+    business:
+      capability: receiving.advance-ship-notice
+      process: asn-registration
+      useCase: RegisterAsn
+      triggers:
+        - { kind: api, via: rest, ref: registerAsn, actor: "human:supplier-coordinator" }
+      purpose: "Announce a supplier delivery: the ASN (supplier reference, expected arrival, lines or cartons) is registered and can be received."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-asn-publish-asn-registered-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.asn.ASNRegistered }
+    business:
+      capability: receiving.advance-ship-notice
+      process: asn-registration
+      useCase: RegisterAsn
+      triggers:
+        - { kind: api, via: rest, ref: registerAsn, actor: "human:supplier-coordinator" }
+      purpose: "Analytics copy of ASNRegistered for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- CancelAsn
+  - id: cancel-asn-publish-asn-cancelled
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.asn.ASNCancelled }
+    business:
+      capability: receiving.advance-ship-notice
+      process: asn-cancellation
+      useCase: CancelAsn
+      triggers:
+        - { kind: api, via: rest, ref: cancelAsn, actor: "human:supplier-coordinator" }
+      purpose: "Tell downstream that a still-Registered ASN was cancelled and will not be received."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: cancel-asn-publish-asn-cancelled-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.asn.ASNCancelled }
+    business:
+      capability: receiving.advance-ship-notice
+      process: asn-cancellation
+      useCase: CancelAsn
+      triggers:
+        - { kind: api, via: rest, ref: cancelAsn, actor: "human:supplier-coordinator" }
+      purpose: "Analytics copy of ASNCancelled for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- OpenReceipt
+  - id: open-receipt-publish-receipt-opened
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptOpened }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-opening
+      useCase: OpenReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReceipt, actor: "human:receiving-clerk" }
+      purpose: "Announce that counting of an ASN has started (one open receipt per ASN, optional appointment and door)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: open-receipt-publish-receipt-opened-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptOpened }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-opening
+      useCase: OpenReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReceipt, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptOpened for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: open-receipt-publish-asn-late-for-arrival
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.asn.AsnLateForArrival }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-opening
+      useCase: OpenReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReceipt, actor: "human:receiving-clerk" }
+      purpose: "State, once per ASN, that the ASN was registered after the visit it is received under had already arrived (ADR 0025 ASN timeliness)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: open-receipt-publish-asn-late-for-arrival-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.asn.AsnLateForArrival }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-opening
+      useCase: OpenReceipt
+      triggers:
+        - { kind: api, via: rest, ref: openReceipt, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of AsnLateForArrival for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReceiveLine
+  - id: receive-line-publish-receipt-line-received
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived }
+    business:
+      capability: receiving.receipt-counting
+      process: line-receiving
+      useCase: ReceiveLine
+      triggers:
+        - { kind: api, via: rest, ref: receiveLine, actor: "human:receiving-clerk" }
+      purpose: "Hand over a counted quantity of a line (Good or Damaged) to inventory-storage; the sole quantity authority."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: receive-line-publish-receipt-line-received-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived }
+    business:
+      capability: receiving.receipt-counting
+      process: line-receiving
+      useCase: ReceiveLine
+      triggers:
+        - { kind: api, via: rest, ref: receiveLine, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptLineReceived for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReceiveScan
+  - id: receive-scan-publish-receipt-line-received
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: scan-receiving
+      useCase: ReceiveScan
+      triggers:
+        - { kind: api, via: rest, ref: receiveScan, actor: "human:receiving-clerk" }
+      purpose: "Hand over the quantity booked by a scan (SSCC manifest, cases x units per pack, or eaches) to inventory-storage."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: receive-scan-publish-receipt-line-received-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: scan-receiving
+      useCase: ReceiveScan
+      triggers:
+        - { kind: api, via: rest, ref: receiveScan, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptLineReceived for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: receive-scan-publish-receipt-carton-received
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: scan-receiving
+      useCase: ReceiveScan
+      triggers:
+        - { kind: api, via: rest, ref: receiveScan, actor: "human:receiving-clerk" }
+      purpose: "Record the identity of each carton accepted by a scan."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: receive-scan-publish-receipt-carton-received-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: scan-receiving
+      useCase: ReceiveScan
+      triggers:
+        - { kind: api, via: rest, ref: receiveScan, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptCartonReceived for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: receive-scan-publish-carton-discrepancy-raised
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised }
+    business:
+      capability: receiving.carton-receiving
+      process: scan-receiving
+      useCase: ReceiveScan
+      triggers:
+        - { kind: api, via: rest, ref: receiveScan, actor: "human:receiving-clerk" }
+      purpose: "Raise a carton finding (e.g. unexpected, duplicate SSCC, unknown GTIN, label non-compliant) for a scan that is refused or accepted with a finding."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: receive-scan-publish-carton-discrepancy-raised-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised }
+    business:
+      capability: receiving.carton-receiving
+      process: scan-receiving
+      useCase: ReceiveScan
+      triggers:
+        - { kind: api, via: rest, ref: receiveScan, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of CartonDiscrepancyRaised for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- AssignSscc
+  - id: assign-sscc-publish-receipt-line-received
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: receiver-sscc-assignment
+      useCase: AssignSscc
+      triggers:
+        - { kind: api, via: rest, ref: assignSscc, actor: "human:receiving-clerk" }
+      purpose: "Hand over the quantity of ONE case that arrived without an SSCC label and received under a receiver-assigned SSCC (ADR 0024)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: assign-sscc-publish-receipt-line-received-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: receiver-sscc-assignment
+      useCase: AssignSscc
+      triggers:
+        - { kind: api, via: rest, ref: assignSscc, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptLineReceived for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: assign-sscc-publish-receipt-carton-received
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: receiver-sscc-assignment
+      useCase: AssignSscc
+      triggers:
+        - { kind: api, via: rest, ref: assignSscc, actor: "human:receiving-clerk" }
+      purpose: "Record the identity of the carton labelled with the receiver-assigned SSCC."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: assign-sscc-publish-receipt-carton-received-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived }
+    business:
+      capability: receiving.carton-receiving
+      process: receiver-sscc-assignment
+      useCase: AssignSscc
+      triggers:
+        - { kind: api, via: rest, ref: assignSscc, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptCartonReceived for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: assign-sscc-publish-carton-discrepancy-raised
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised }
+    business:
+      capability: receiving.carton-receiving
+      process: receiver-sscc-assignment
+      useCase: AssignSscc
+      triggers:
+        - { kind: api, via: rest, ref: assignSscc, actor: "human:receiving-clerk" }
+      purpose: "Raise UnlabelledCarton when the case arrived without a label against a carton ASN."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: assign-sscc-publish-carton-discrepancy-raised-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised }
+    business:
+      capability: receiving.carton-receiving
+      process: receiver-sscc-assignment
+      useCase: AssignSscc
+      triggers:
+        - { kind: api, via: rest, ref: assignSscc, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of CartonDiscrepancyRaised for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- CloseReceipt
+  - id: close-receipt-publish-receipt-closed
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Announce that receiving ended, with the Short / Over / Damaged discrepancies per line (and the applied tolerance)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: close-receipt-publish-receipt-closed-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptClosed for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: close-receipt-publish-carton-discrepancy-raised
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Raise MissingCarton for each manifest carton never accepted when the receipt closes."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: close-receipt-publish-carton-discrepancy-raised-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of CartonDiscrepancyRaised for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: close-receipt-publish-receiving-advice-issued
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceivingAdviceIssued }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Issue the receiving advice once at close, with the standard discrepancy vocabulary and whether it was within the SLA (ADR 0023)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: close-receipt-publish-receiving-advice-issued-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceivingAdviceIssued }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceivingAdviceIssued for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: close-receipt-publish-receipt-stow-completed
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptStowCompleted }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Raise the dock-to-stock fact when the closing receipt already has its arrival and all stows (ADR 0021)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: close-receipt-publish-receipt-stow-completed-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptStowCompleted }
+    business:
+      capability: receiving.receipt-counting
+      process: receipt-closing
+      useCase: CloseReceipt
+      triggers:
+        - { kind: api, via: rest, ref: closeReceipt, actor: "human:receiving-clerk" }
+      purpose: "Analytics copy of ReceiptStowCompleted for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- SweepAdviceOverdue
+  - id: sweep-advice-overdue-publish-receiving-advice-overdue
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceivingAdviceOverdue }
+    business:
+      capability: receiving.receiving-advice
+      process: receiving-advice-overdue
+      useCase: SweepAdviceOverdue
+      triggers:
+        - { kind: schedule, ref: SweepAdviceOverdue, actor: system }
+      purpose: "Alarm once for an Open receipt whose last unit was received more than the advice SLA ago (ADR 0023)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: sweep-advice-overdue-publish-receiving-advice-overdue-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceivingAdviceOverdue }
+    business:
+      capability: receiving.receiving-advice
+      process: receiving-advice-overdue
+      useCase: SweepAdviceOverdue
+      triggers:
+        - { kind: schedule, ref: SweepAdviceOverdue, actor: system }
+      purpose: "Analytics copy of ReceivingAdviceOverdue for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyVisitCheckedIn
+  - id: apply-visit-checked-in-publish-receipt-stow-completed
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptStowCompleted }
+    business:
+      capability: receiving.dock-to-stock
+      process: dock-to-stock-measurement
+      useCase: ApplyVisitCheckedIn
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.yard-management.yardvisit.VisitCheckedIn, actor: system }
+      purpose: "Raise the dock-to-stock fact for receipts of the appointment when the visit arrival completes the evidence (ADR 0021)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-visit-checked-in-publish-receipt-stow-completed-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptStowCompleted }
+    business:
+      capability: receiving.dock-to-stock
+      process: dock-to-stock-measurement
+      useCase: ApplyVisitCheckedIn
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.yard-management.yardvisit.VisitCheckedIn, actor: system }
+      purpose: "Analytics copy of ReceiptStowCompleted for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyContainerStowed
+  - id: apply-container-stowed-publish-receipt-stow-completed
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptStowCompleted }
+    business:
+      capability: receiving.dock-to-stock
+      process: dock-to-stock-measurement
+      useCase: ApplyContainerStowed
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.container.ContainerStowed, actor: system }
+      purpose: "Raise the dock-to-stock fact for receipts holding the stowed container when the stow completes the evidence (ADR 0021)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-container-stowed-publish-receipt-stow-completed-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.receipt.ReceiptStowCompleted }
+    business:
+      capability: receiving.dock-to-stock
+      process: dock-to-stock-measurement
+      useCase: ApplyContainerStowed
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.container.ContainerStowed, actor: system }
+      purpose: "Analytics copy of ReceiptStowCompleted for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- DeclareReceivingPolicy
+  - id: declare-receiving-policy-publish-receiving-policy-declared
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.events, type: com.warehouse.wms.inbound-receiving.policy.ReceivingPolicyDeclared }
+    business:
+      capability: receiving.tolerance-policy
+      process: receiving-policy-declaration
+      useCase: DeclareReceivingPolicy
+      triggers:
+        - { kind: api, via: rest, ref: declareReceivingPolicy, actor: "human:receiving-manager" }
+      purpose: "Announce a created or replaced receiving tolerance policy (over/under bands and hard stop) of an owner and supplier (ADR 0026)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: declare-receiving-policy-publish-receiving-policy-declared-analytics
+    technology: event.publish
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingAnalyticsEvents
+      effect: write
+      event: { channel: warehouse.inbound-receiving.analytics, type: com.warehouse.wms.inbound-receiving.policy.ReceivingPolicyDeclared }
+    business:
+      capability: receiving.tolerance-policy
+      process: receiving-policy-declaration
+      useCase: DeclareReceivingPolicy
+      triggers:
+        - { kind: api, via: rest, ref: declareReceivingPolicy, actor: "human:receiving-manager" }
+      purpose: "Analytics copy of ReceivingPolicyDeclared for the analytical read model (projector) and the data platform."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+
+  - id: consume-product-master-consume-product-registered
+    operation:
+      asset: product-master/asyncapi
+      id: receiveProductEvents
+      consumerOperation: consumeProductRegistered
+      event:
+        channel: warehouse.product-master.events
+        types:
+          - com.warehouse.wms.product-master.product.ProductRegistered
+          - com.warehouse.wms.product-master.product.ProductPackLevelDeclared
+          - com.warehouse.wms.product-master.product.ProductPackLevelRetired
+    business:
+      capability: receiving.product-reference
+      process: product-local-copy
+      useCases: [ApplyProductRegistered, ApplyPackLevelDeclared, ApplyPackLevelRetired]
+      purpose: Keep the local copies of the registered SKUs (known_skus, checked when an ASN is registered) and of the packaging view (pack levels and GTINs used by scan receiving) current; no event is raised.
+
+  - id: consume-facility-layout-consume-dock-door-events
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      consumerOperation: consumeDockDoorEvents
+      event:
+        channel: warehouse.facility.events
+        types:
+          - com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered
+          - com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned
+    business:
+      capability: receiving.dock-doors
+      process: dock-door-local-copy
+      useCases: [ApplyLocationSlotRegistered, ApplyLocationSlotDecommissioned]
+      purpose: Keep the local copy of the inbound dock doors (dock_doors) current; only a Dock slot with dock flow Inbound or Both becomes a door, a decommissioned slot removes it.
+
+  - id: consume-dock-scheduling-consume-dock-appointment-events
+    operation:
+      asset: dock-scheduling/asyncapi
+      id: receiveDockSchedulingEvents
+      consumerOperation: consumeDockAppointmentEvents
+      event:
+        channel: warehouse.dock-scheduling.events
+        types:
+          - com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked
+          - com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled
+          - com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled
+          - com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentDoorReassigned
+    business:
+      capability: receiving.dock-appointment-copy
+      process: dock-appointment-local-copy
+      useCases: [ApplyDockAppointmentBooked, ApplyDockAppointmentCancelled, ApplyDockAppointmentRescheduled, ApplyDockAppointmentDoorReassigned]
+      purpose: Keep the read-only local copy of dock-scheduling's appointments (window, door, ASNs, state) current so OpenReceipt can check that an appointment exists, covers the ASN and is not cancelled; version-guarded, no event is raised.
+
+  - id: consume-yard-management-consume-yard-visit-events
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      consumerOperation: consumeYardVisitEvents
+      event:
+        channel: warehouse.yard-management.events
+        types:
+          - com.warehouse.wms.yard-management.yardvisit.VisitCheckedIn
+    business:
+      capability: receiving.dock-to-stock
+      process: dock-to-stock-measurement
+      useCases: [ApplyVisitCheckedIn]
+      purpose: Keep the visit-arrival copy current (when the trailer of an appointment arrived) and evaluate the dock-to-stock fact of the receipts opened from that appointment.
+
+  - id: consume-inventory-storage-consume-inventory-container-stowed
+    operation:
+      asset: inventory-storage/asyncapi
+      id: consumeInventoryStorageEvents
+      consumerOperation: consumeInventoryContainerStowed
+      event:
+        channel: warehouse.inventory.events
+        types:
+          - com.warehouse.wms.inventory-storage.container.ContainerStowed
+    business:
+      capability: receiving.dock-to-stock
+      process: dock-to-stock-measurement
+      useCases: [ApplyContainerStowed]
+      purpose: Keep the carton-stow copy current (when a container license plate was stowed) and evaluate the dock-to-stock fact of the receipts that hold that license plate.
