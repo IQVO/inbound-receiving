@@ -256,9 +256,10 @@ Over / Damaged), **Walk-in**, **Snapshot**, **Local copy**, **Version**.
 ## Open Questions
 
 - None about the `warehouse-planning` edge: it is built (warehouse-planning ADR
-  0017). The one limit that remains on the Kafka side is the kafka-go behaviour
-  of [ADR 0011](/docs/adr/0011-postgres-and-kafka-are-the-only-runtime): a group
-  consumer started before its topic exists does not pick the topic up later (see
-  [Troubleshooting](/docs/operations/troubleshooting)).
+  0017). The kafka-go limit of
+  [ADR 0011](/docs/adr/0011-postgres-and-kafka-are-the-only-runtime), a group
+  consumer started before its topic exists never picking it up, is closed by
+  [ADR 0028](/docs/adr/0028-consumer-groups-wait-for-their-topics-before-joining)
+  (see [Troubleshooting](/docs/operations/troubleshooting)).
 - A tolerance policy for over-receipt, and a quarantine flow for Damaged units,
   are later, separately decided changes (ADR 0002, ADR 0001).
