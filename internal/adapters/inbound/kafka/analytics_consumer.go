@@ -101,6 +101,8 @@ type analyticsData struct {
 //     retried with capped exponential backoff and the offset is NOT committed;
 //     it is never dead-lettered.
 type AnalyticsConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0028).
 	Reader     Reader
 	Projection report.Projection
 	DLQ        DeadLetterWriter
@@ -113,6 +115,9 @@ type AnalyticsConsumer struct {
 	// header (time.Now when nil).
 	Now func() time.Time
 
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0028: no group join before the topic exists
+
 	skipsOnce sync.Once
 	skips     *skipSampler
 	sleep     sleepFunc // test hook; nil => real, ctx-cancellable sleep
@@ -120,21 +125,29 @@ type AnalyticsConsumer struct {
 
 // NewAnalyticsConsumer constructs the consumer for topic under groupID (an
 // env-configured value from the composition root, never a literal). Its
-// dead-letter writer targets topic + DLQSuffix. Nothing dials Kafka here.
+// dead-letter writer targets topic + DLQSuffix. Nothing dials Kafka and no
+// group joins here: the reader is built by Run once the topic exists
+// (ADR 0028).
 func NewAnalyticsConsumer(brokers []string, topic, groupID string, projection report.Projection, logger *slog.Logger) *AnalyticsConsumer {
 	return &AnalyticsConsumer{
-		Reader:     kafkago.NewReader(readerConfig(brokers, topic, groupID)),
+		Reader:     nil,
+		reader:     lazyReader{brokers: brokers, topic: topic, groupID: groupID},
 		Projection: projection,
 		DLQ:        newDLQWriter(brokers, topic+DLQSuffix),
 		DLQTopic:   topic + DLQSuffix,
 		Logger:     defaultLogger(logger),
+		wait:       newTopicWait(brokers, topic, logger),
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails.
+// Run consumes until ctx is cancelled or the reader fails. It first waits
+// for the topic to exist (ADR 0028), then builds the reader and joins.
 func (c *AnalyticsConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: c.HandleMessage,
 		logger: defaultLogger(c.Logger),
 		name:   "analytics consumer",
@@ -144,11 +157,12 @@ func (c *AnalyticsConsumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader and the dead-letter writer.
+// Close releases the reader (the injected one, or the one Run built) and
+// the DLQ writer.
 func (c *AnalyticsConsumer) Close() error {
 	var err error
-	if c.Reader != nil {
-		err = c.Reader.Close()
+	if r := c.reader.close(c.Reader); r != nil {
+		err = r
 	}
 	if c.DLQ != nil {
 		err = errors.Join(err, c.DLQ.Close())

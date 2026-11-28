@@ -40,7 +40,10 @@ func startWorker(logger *slog.Logger, name string, run func(ctx context.Context)
 }
 
 // startConsumers starts the six local-copy consumers; they are always on. A
-// reader dials lazily inside Run, so a broker outage never blocks boot.
+// reader is built inside Run, only after its topic exists (ADR 0028: a
+// group joined against a missing topic never picks it up), so a fresh
+// cluster converges without pod restarts and a broker outage never blocks
+// boot.
 func startConsumers(ad adapters, cfg config, logger *slog.Logger) []*worker {
 	apply := &usecases.ApplyProductRegistered{UoW: ad.uow, ProcessedEvents: ad.processed, Skus: ad.skus}
 	pc := inboundkafka.NewProductConsumer(cfg.kafkaBrokers, cfg.productGroup, apply, logger)

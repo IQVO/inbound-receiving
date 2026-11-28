@@ -58,17 +58,22 @@ type PackLevelRetiredApplier interface {
 // complete whenever the service first runs) and keeps the PackagingView local
 // projection (contracts R8). It never calls product-master.
 type PackagingConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0028).
 	Reader   Reader
 	Declared PackLevelDeclaredApplier
 	Retired  PackLevelRetiredApplier
 	Logger   *slog.Logger
 	Retry    RetryPolicy
 
-	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0028: no group join before the topic exists
+	sleep  sleepFunc  // test hook; nil => real, ctx-cancellable sleep
 }
 
 // NewPackagingConsumer reads ProductTopic from brokers under groupID (from
-// PACKAGING_CONSUMER_GROUP, never a literal). It does not dial.
+// PACKAGING_CONSUMER_GROUP, never a literal). It does not dial or join: the
+// reader is built by Run once the topic exists (ADR 0028).
 func NewPackagingConsumer(brokers []string, groupID string, declared PackLevelDeclaredApplier, retired PackLevelRetiredApplier, logger *slog.Logger) *PackagingConsumer {
 	return NewPackagingConsumerForTopic(brokers, ProductTopic, groupID, declared, retired, logger)
 }
@@ -77,18 +82,24 @@ func NewPackagingConsumer(brokers []string, groupID string, declared PackLevelDe
 // an integration test can point the identical logic at a throwaway topic.
 func NewPackagingConsumerForTopic(brokers []string, topic, groupID string, declared PackLevelDeclaredApplier, retired PackLevelRetiredApplier, logger *slog.Logger) *PackagingConsumer {
 	return &PackagingConsumer{
-		Reader:   kafkago.NewReader(readerConfig(brokers, topic, groupID)),
+		Reader:   nil,
+		reader:   lazyReader{brokers: brokers, topic: topic, groupID: groupID},
 		Declared: declared,
 		Retired:  retired,
 		Logger:   defaultLogger(logger),
+		wait:     newTopicWait(brokers, topic, logger),
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails. A message's offset
-// is committed only after HandleMessage returned nil.
+// Run consumes until ctx is cancelled or the reader fails. It first waits
+// for the topic to exist (ADR 0028), then builds the reader and joins. A
+// message's offset is committed only after HandleMessage returned nil.
 func (c *PackagingConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: func(ctx context.Context, msg kafkago.Message) error { return c.HandleMessage(ctx, msg.Value) },
 		logger: defaultLogger(c.Logger),
 		name:   "packaging consumer",
@@ -98,8 +109,8 @@ func (c *PackagingConsumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader.
-func (c *PackagingConsumer) Close() error { return c.Reader.Close() }
+// Close releases the reader (the injected one, or the one Run built).
+func (c *PackagingConsumer) Close() error { return c.reader.close(c.Reader) }
 
 // HandleMessage returns nil for everything deterministic (logged) and a
 // non-nil error ONLY for a transient failure, after the unit of work rolled
