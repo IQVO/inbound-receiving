@@ -55,10 +55,9 @@ local-copy consumers and listens on `:8080`; `GET /readyz` is 200 once Postgres
 and Kafka answer.
 
 **Fresh broker:** the consumed topics (`warehouse.product-master.events`,
-`warehouse.facility.events`) must exist before `cmd/api` starts, because a
-consumer that started before its topic existed does not pick it up when it
-appears (restart `cmd/api` afterwards). In the kind cluster they exist; on the
-compose broker publish the first events (or `kafka-topics --create`) first.
+`warehouse.facility.events`) do not need to exist before `cmd/api` starts:
+each consumer waits for its topic to appear before its group joins
+(ADR 0028), so the first event (or `kafka-topics --create`) unblocks it.
 Writes then need the SKU / door in the local copies: `POST /asns` returns
 `422 unknown-sku` until the
 copy has seen them.

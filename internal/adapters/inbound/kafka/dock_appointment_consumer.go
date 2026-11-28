@@ -98,6 +98,8 @@ type DockAppointmentAppliers struct {
 // always runs, and applying an event publishes nothing: the use cases it
 // drives have no outbox.
 type DockAppointmentConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0028).
 	Reader         Reader
 	Booked         DockAppointmentBookedApplier
 	Cancelled      DockAppointmentCancelledApplier
@@ -106,12 +108,15 @@ type DockAppointmentConsumer struct {
 	Logger         *slog.Logger
 	Retry          RetryPolicy
 
-	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0028: no group join before the topic exists
+	sleep  sleepFunc  // test hook; nil => real, ctx-cancellable sleep
 }
 
 // NewDockAppointmentConsumer reads DockSchedulingTopic from brokers under
 // groupID (from DOCK_APPOINTMENT_CONSUMER_GROUP, never a literal). It does
-// not dial.
+// not dial or join: the reader is built by Run once the topic exists
+// (ADR 0028).
 func NewDockAppointmentConsumer(brokers []string, groupID string, appliers DockAppointmentAppliers, logger *slog.Logger) *DockAppointmentConsumer {
 	return NewDockAppointmentConsumerForTopic(brokers, DockSchedulingTopic, groupID, appliers, logger)
 }
@@ -121,20 +126,26 @@ func NewDockAppointmentConsumer(brokers []string, groupID string, appliers DockA
 // throwaway topic.
 func NewDockAppointmentConsumerForTopic(brokers []string, topic, groupID string, appliers DockAppointmentAppliers, logger *slog.Logger) *DockAppointmentConsumer {
 	return &DockAppointmentConsumer{
-		Reader:         kafkago.NewReader(readerConfig(brokers, topic, groupID)),
+		Reader:         nil,
+		reader:         lazyReader{brokers: brokers, topic: topic, groupID: groupID},
 		Booked:         appliers.Booked,
 		Cancelled:      appliers.Cancelled,
 		Rescheduled:    appliers.Rescheduled,
 		DoorReassigned: appliers.DoorReassigned,
 		Logger:         defaultLogger(logger),
+		wait:           newTopicWait(brokers, topic, logger),
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails. A message's offset
-// is committed only after HandleMessage returned nil.
+// Run consumes until ctx is cancelled or the reader fails. It first waits
+// for the topic to exist (ADR 0028), then builds the reader and joins. A
+// message's offset is committed only after HandleMessage returned nil.
 func (c *DockAppointmentConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: func(ctx context.Context, msg kafkago.Message) error { return c.HandleMessage(ctx, msg.Value) },
 		logger: defaultLogger(c.Logger),
 		name:   "dock appointment consumer",
@@ -144,8 +155,8 @@ func (c *DockAppointmentConsumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader.
-func (c *DockAppointmentConsumer) Close() error { return c.Reader.Close() }
+// Close releases the reader (the injected one, or the one Run built).
+func (c *DockAppointmentConsumer) Close() error { return c.reader.close(c.Reader) }
 
 // HandleMessage returns nil for everything deterministic (logged) and a
 // non-nil error ONLY for a transient failure, after the unit of work rolled

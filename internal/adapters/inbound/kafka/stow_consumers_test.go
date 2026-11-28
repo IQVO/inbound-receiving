@@ -297,11 +297,19 @@ func TestStowConsumersRunCommitAfterHandling(t *testing.T) {
 	}
 }
 
-func TestNewStowConsumersDoNotDialAndWaitAtMostHalfASecond(t *testing.T) {
+func TestNewStowConsumersDeferTheReaderAndWaitAtMostHalfASecond(t *testing.T) {
 	a := NewVisitArrivalConsumer([]string{"127.0.0.1:1"}, "group-from-env", failingArrival{}, nil)
 	c := NewCartonStowConsumer([]string{"127.0.0.1:1"}, "group-from-env", failingStow{}, nil)
+	// ADR 0028: the constructors must not even build the reader — the group
+	// join starts inside kafkago.NewReader, so it waits for the topic.
 	for name, r := range map[string]Reader{"arrival": a.Reader, "stow": c.Reader} {
-		kr, ok := r.(*kafkago.Reader)
+		if r != nil {
+			t.Fatalf("%s reader built at construction: the join must wait for the topic (ADR 0028)", name)
+		}
+	}
+	// The reader Run will build carries the pinned group id and MaxWait.
+	for name, lr := range map[string]*lazyReader{"arrival": &a.reader, "stow": &c.reader} {
+		kr, ok := lr.open(nil).(*kafkago.Reader)
 		if !ok || kr.Config().MaxWait != 500*time.Millisecond || kr.Config().GroupID != "group-from-env" {
 			t.Fatalf("%s reader config = %+v", name, kr.Config())
 		}
