@@ -1,0 +1,67 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://inbound-receiving-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Inbound Receiving agent for the Warehouse Management System (read-only): answers where an advance ship notice stands in the inbound dock workflow (its state and lines, the receipts counted against it and the Short, Over or Damaged discrepancies they found) and what is booked at the dock doors (carrier appointments by door, state and time window). It never registers, books, receives or closes anything, and it does not decide stow or putaway.",
+  "name": "inbound-receiving",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/inbound-receiving"
+  },
+  "skills": [
+    {
+      "description": "Composed read for one advance ship notice by asnNumber: the ASN (supplierRef, expectedArrival when announced, state Registered, Receiving, Closed or Cancelled, lines with expectedQty) and the receipts counted against it (state Open or Closed, door and appointment when not a walk-in, per-line receivedGood and receivedDamaged, and the discrepancies Short, Over or Damaged: provisional while the receipt is Open, final once Closed). Answers a 404 problem for an unknown ASN. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"asn_receiving_status\",\"arguments\":{\"asnNumber\":\"ASN-1001\"}}"
+      ],
+      "id": "asn_receiving_status",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Receiving status of an ASN",
+      "tags": [
+        "inbound",
+        "asn",
+        "receipt",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Read the carrier dock appointments in ascending window-start order, optionally only those at one door, in one state (Booked, CheckedIn, Completed or Cancelled) and/or overlapping a from/to range (RFC 3339 instants: from keeps appointments whose window ends after it, to those whose window starts before it). Each entry carries appointmentId, doorCode, carrier, windowStart, windowEnd (UTC), the asnNumbers it covers and its state. At most limit entries (1..100, default 50) are returned; truncated is true when more exist, so narrow the range instead of paging. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"dock_schedule\",\"arguments\":{}}",
+        "{\"skill\":\"dock_schedule\",\"arguments\":{\"door\":\"DOOR-3\",\"state\":\"Booked\",\"from\":\"2026-10-29T00:00:00Z\",\"to\":\"2026-10-30T00:00:00Z\",\"limit\":20}}"
+      ],
+      "id": "dock_schedule",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Dock appointment schedule",
+      "tags": [
+        "inbound",
+        "dock",
+        "appointment",
+        "read",
+        "authority:L1"
+      ]
+    }
+  ],
+  "version": "a7c0e39-arm64"
+}

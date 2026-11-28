@@ -1,0 +1,729 @@
+{
+  "apiVersion": "warehouse/mcp-primitives/v1",
+  "server": "com.warehouse.wms/inbound-receiving",
+  "tools": [
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one carrier dock appointment by id: door_code, carrier, window_start and window_end (UTC), the asn_numbers it covers, state (Booked, CheckedIn, Completed or Cancelled) and version. Read-only; fails with appointment-not-found for an unknown id and invalid-appointment-id for a malformed one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "appointment_id": {
+            "type": "string",
+            "description": "the appointment id returned when it was booked, e.g. appt-1b4e28ba-2fa1-4d3c-8f6e-0a1b2c3d4e5f"
+          }
+        },
+        "required": [
+          "appointment_id"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_appointment",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "appointment_id": {
+            "type": "string"
+          },
+          "door_code": {
+            "type": "string"
+          },
+          "carrier": {
+            "type": "string"
+          },
+          "window_start": {
+            "type": "string"
+          },
+          "window_end": {
+            "type": "string"
+          },
+          "asn_numbers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "appointment_id",
+          "door_code",
+          "carrier",
+          "window_start",
+          "window_end",
+          "asn_numbers",
+          "state",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one advance ship notice (ASN) by number: supplier_ref, expected_arrival (omitted when none), state (Registered, Receiving, Closed or Cancelled), its lines (line_no, sku, expected_qty) and version. Read-only; fails with asn-not-found for an unknown number and invalid-asn-number for a malformed one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "asn_number": {
+            "type": "string",
+            "description": "the ASN number as supplied by the supplier, e.g. ASN-1001"
+          }
+        },
+        "required": [
+          "asn_number"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_asn",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "asn_number": {
+            "type": "string"
+          },
+          "supplier_ref": {
+            "type": "string"
+          },
+          "expected_arrival": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "line_no": {
+                  "type": "integer"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "expected_qty": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "line_no",
+                "sku",
+                "expected_qty"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asn_number",
+          "supplier_ref",
+          "state",
+          "lines",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one receipt by id: asn_number, appointment_id and door_code (omitted for a walk-in), state (Open or Closed), per-line expected_qty, received_good and received_damaged, opened_at, closed_at (omitted while open), the discrepancies as the receipt stands (kind Short, Over or Damaged; final once Closed, provisional while Open) and version. Read-only; fails with receipt-not-found for an unknown id and invalid-receipt-id for a malformed one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "receipt_id": {
+            "type": "string",
+            "description": "the receipt id returned when it was opened, e.g. rcpt-1b4e28ba-2fa1-4d3c-8f6e-0a1b2c3d4e5f"
+          }
+        },
+        "required": [
+          "receipt_id"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_receipt",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "receipt_id": {
+            "type": "string"
+          },
+          "asn_number": {
+            "type": "string"
+          },
+          "appointment_id": {
+            "type": "string"
+          },
+          "door_code": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "line_no": {
+                  "type": "integer"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "expected_qty": {
+                  "type": "integer"
+                },
+                "received_good": {
+                  "type": "integer"
+                },
+                "received_damaged": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "line_no",
+                "sku",
+                "expected_qty",
+                "received_good",
+                "received_damaged"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "opened_at": {
+            "type": "string"
+          },
+          "closed_at": {
+            "type": "string"
+          },
+          "discrepancies": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "line_no": {
+                  "type": "integer"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "expected_qty": {
+                  "type": "integer"
+                },
+                "received_qty": {
+                  "type": "integer"
+                },
+                "damaged_qty": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "line_no",
+                "sku",
+                "kind",
+                "expected_qty",
+                "received_qty",
+                "damaged_qty"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "asn_number",
+          "state",
+          "lines",
+          "opened_at",
+          "discrepancies",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List dock appointments in ascending window-start order, a page at a time (default 100, max 500), optionally only those at one door, in one state, and/or overlapping a from/to time range (from: window ends after it; to: window starts before it; both RFC 3339). Pass the returned next_cursor to get the next page; it is absent on the last page. Read-only; a bad limit, cursor, state or instant fails with invalid-query and a malformed door with invalid-door-code.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "page size, 1..500; omitted or 0 means 100"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "the opaque next_cursor returned by the previous page; omitted means the first page"
+          },
+          "door": {
+            "type": "string",
+            "description": "keep only appointments at this dock door code"
+          },
+          "state": {
+            "type": "string",
+            "description": "keep only appointments in this state: Booked, CheckedIn, Completed or Cancelled"
+          },
+          "from": {
+            "type": "string",
+            "description": "RFC 3339 instant; keep only appointments whose window ends after it"
+          },
+          "to": {
+            "type": "string",
+            "description": "RFC 3339 instant; keep only appointments whose window starts before it"
+          }
+        },
+        "additionalProperties": false
+      },
+      "name": "list_appointments",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "appointment_id": {
+                  "type": "string"
+                },
+                "door_code": {
+                  "type": "string"
+                },
+                "carrier": {
+                  "type": "string"
+                },
+                "window_start": {
+                  "type": "string"
+                },
+                "window_end": {
+                  "type": "string"
+                },
+                "asn_numbers": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "state": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "appointment_id",
+                "door_code",
+                "carrier",
+                "window_start",
+                "window_end",
+                "asn_numbers",
+                "state",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List ASNs in ascending number order, a page at a time (default 100, max 500), optionally only those in one state. Pass the returned next_cursor to get the next page; it is absent on the last page. Read-only; a bad limit, cursor or state fails with invalid-query.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "page size, 1..500; omitted or 0 means 100"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "the opaque next_cursor returned by the previous page; omitted means the first page"
+          },
+          "state": {
+            "type": "string",
+            "description": "keep only ASNs in this state: Registered, Receiving, Closed or Cancelled"
+          }
+        },
+        "additionalProperties": false
+      },
+      "name": "list_asns",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "asn_number": {
+                  "type": "string"
+                },
+                "supplier_ref": {
+                  "type": "string"
+                },
+                "expected_arrival": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "lines": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "line_no": {
+                        "type": "integer"
+                      },
+                      "sku": {
+                        "type": "string"
+                      },
+                      "expected_qty": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "line_no",
+                      "sku",
+                      "expected_qty"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "asn_number",
+                "supplier_ref",
+                "state",
+                "lines",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the inbound dock doors this service knows (door_code and dock_flow Inbound or Both) in ascending code order, with the mode the local copy runs in: permissive (any door code can be booked, the list may be empty) or kafka (only the listed doors can be booked). Takes no arguments. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "name": "list_docks",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "door_code": {
+                  "type": "string"
+                },
+                "dock_flow": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "door_code",
+                "dock_flow"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "_meta": {
+        "com.warehouse/authority": "L1"
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List receipts in ascending id order, a page at a time (default 100, max 500), optionally only those of one ASN (asn_number) and/or in one state (Open or Closed). Pass the returned next_cursor to get the next page; it is absent on the last page. Read-only; a bad limit, cursor or state fails with invalid-query and a malformed asn_number with invalid-asn-number.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "page size, 1..500; omitted or 0 means 100"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "the opaque next_cursor returned by the previous page; omitted means the first page"
+          },
+          "asn_number": {
+            "type": "string",
+            "description": "keep only receipts of this ASN number"
+          },
+          "state": {
+            "type": "string",
+            "description": "keep only receipts in this state: Open or Closed"
+          }
+        },
+        "additionalProperties": false
+      },
+      "name": "list_receipts",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "receipt_id": {
+                  "type": "string"
+                },
+                "asn_number": {
+                  "type": "string"
+                },
+                "appointment_id": {
+                  "type": "string"
+                },
+                "door_code": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "lines": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "line_no": {
+                        "type": "integer"
+                      },
+                      "sku": {
+                        "type": "string"
+                      },
+                      "expected_qty": {
+                        "type": "integer"
+                      },
+                      "received_good": {
+                        "type": "integer"
+                      },
+                      "received_damaged": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "line_no",
+                      "sku",
+                      "expected_qty",
+                      "received_good",
+                      "received_damaged"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "opened_at": {
+                  "type": "string"
+                },
+                "closed_at": {
+                  "type": "string"
+                },
+                "discrepancies": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "line_no": {
+                        "type": "integer"
+                      },
+                      "sku": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "expected_qty": {
+                        "type": "integer"
+                      },
+                      "received_qty": {
+                        "type": "integer"
+                      },
+                      "damaged_qty": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "line_no",
+                      "sku",
+                      "kind",
+                      "expected_qty",
+                      "received_qty",
+                      "damaged_qty"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "receipt_id",
+                "asn_number",
+                "state",
+                "lines",
+                "opened_at",
+                "discrepancies",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "resources": [],
+  "resourceTemplates": [
+    {
+      "description": "One counted receipt by id: state (Open or Closed), per-line expected, received-good and received-damaged quantities, opened_at, closed_at (omitted while open) and the discrepancies (Short, Over or Damaged; provisional while Open, final once Closed).",
+      "mimeType": "application/json",
+      "name": "receipt",
+      "uriTemplate": "warehouse://inbound/receipts/{receiptId}"
+    }
+  ],
+  "prompts": [
+    {
+      "description": "Standard operating procedure for working an inbound shipment end to end: read the ASN, its dock window, the receipts counted against it and their discrepancies, and know when to escalate.",
+      "name": "receive_inbound_shipment"
+    }
+  ]
+}
