@@ -2,9 +2,11 @@ package policy
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/claudioed/inbound-receiving/internal/domain/asn"
 	"github.com/claudioed/inbound-receiving/internal/domain/shared"
 )
 
@@ -64,6 +66,14 @@ func TestDeclareRefusesAnInvalidBand(t *testing.T) {
 		{"under tolerance below zero", BandInput{Under: -0.01, UnderStop: 0.10}},
 		{"under stop equals tolerance", BandInput{Under: 0.10, UnderStop: 0.10}},
 		{"under stop above one", BandInput{Under: 0.05, UnderStop: 2}},
+		// A side is set when EITHER value is non-zero, and a set side must be
+		// complete: a tolerance without a stop, or a stop without a tolerance
+		// that is not within the band, is refused even when the other side is
+		// valid.
+		{"over tolerance without an over stop", BandInput{Over: 0.05, Under: 0.02, UnderStop: 0.20}},
+		{"over stop above one without an over tolerance", BandInput{OverStop: 1.5, Under: 0.02, UnderStop: 0.20}},
+		{"under tolerance without an under stop", BandInput{Over: 0.05, OverStop: 0.10, Under: 0.02}},
+		{"under stop above one without an under tolerance", BandInput{Over: 0.05, OverStop: 0.10, UnderStop: 1.5}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -92,6 +102,25 @@ func TestDeclareValidatesTheKey(t *testing.T) {
 	}
 }
 
+// The supplier rule is the ASN's, restated: 64 runes is the LONGEST reference
+// accepted, and a control character anywhere (at index 0 included) refuses it
+// with the ASN's own error.
+func TestDeclareSupplierRefBoundaries(t *testing.T) {
+	bands := BandInput{Over: 0.05, OverStop: 0.10}
+	longest := strings.Repeat("S", 64)
+	if _, _, err := Declare("", longest, bands, 0, at); err != nil {
+		t.Fatalf("64-rune supplier ref: %v, want accepted", err)
+	}
+	if _, _, err := Declare("", longest+"S", bands, 0, at); !errors.Is(err, asn.ErrInvalidSupplierRef) {
+		t.Fatalf("65-rune supplier ref: err = %v, want asn.ErrInvalidSupplierRef", err)
+	}
+	for _, ref := range []string{"\x01SUP-1", "SUP\x01-1"} {
+		if _, _, err := Declare("", ref, bands, 0, at); !errors.Is(err, asn.ErrInvalidSupplierRef) {
+			t.Fatalf("supplier ref %q with a control character: err = %v, want asn.ErrInvalidSupplierRef", ref, err)
+		}
+	}
+}
+
 func TestOwnerAndSupplierAreTheKey(t *testing.T) {
 	house, _, err := Declare("", "SUP-1", BandInput{Over: 0.05, OverStop: 0.10}, 0, at)
 	if err != nil {
@@ -106,6 +135,26 @@ func TestOwnerAndSupplierAreTheKey(t *testing.T) {
 	}
 	if house.Key() == client.Key() {
 		t.Fatalf("keys equal: %q", house.Key())
+	}
+}
+
+// Key is the supplier alone for the house default and owner/supplier for a
+// client-owned policy (the lookup is an exact match on the pair): pin both
+// shapes, not only that they differ.
+func TestKeyIsTheSupplierAloneOnlyForTheHouseDefault(t *testing.T) {
+	house, _, err := Declare("", "SUP-1", BandInput{Over: 0.05, OverStop: 0.10}, 0, at)
+	if err != nil {
+		t.Fatalf("house: %v", err)
+	}
+	if got := house.Key(); got != "SUP-1" {
+		t.Fatalf("house key = %q, want the supplier alone", got)
+	}
+	client, _, err := Declare("owner-77", "SUP-1", BandInput{Over: 0.01, OverStop: 0.02}, 0, at)
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+	if got := client.Key(); got != "owner-77/SUP-1" {
+		t.Fatalf("client key = %q, want owner/supplier", got)
 	}
 }
 
