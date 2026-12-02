@@ -180,3 +180,26 @@ func TestRehydrateRoundTripsAndRefusesMalformedRows(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidDeclaredAt", err)
 	}
 }
+
+func TestDeclareRefusesAPolicyWithNoBand(t *testing.T) {
+	if _, _, err := Declare("", "SUP-1", BandInput{}, 0, at); !errors.Is(err, ErrInvalidBand) {
+		t.Fatalf("an all-zero band: err = %v, want ErrInvalidBand", err)
+	}
+}
+
+func TestDeclareAcceptsASingleSideBand(t *testing.T) {
+	for name, bands := range map[string]BandInput{
+		"over only":  {Over: 0.05, OverStop: 0.10},
+		"under only": {Under: 0.02, UnderStop: 0.20},
+	} {
+		if _, _, err := Declare("", "SUP-1", bands, 0, at); err != nil {
+			t.Fatalf("%s: err = %v, want accepted", name, err)
+		}
+	}
+}
+
+func TestRehydrateRefusesAPersistedPolicyWithNoBand(t *testing.T) {
+	if _, err := Rehydrate(Persisted{SupplierRef: "SUP-1", DeclaredAt: at, Version: 1}); !errors.Is(err, ErrInvalidBand) {
+		t.Fatalf("a persisted all-zero band: err = %v, want ErrInvalidBand", err)
+	}
+}
