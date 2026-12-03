@@ -161,7 +161,7 @@ func assertSeededReads(t *testing.T, session *sdk.ClientSession, receiptID strin
 		if err != nil || res.IsError {
 			t.Fatalf("%s: err=%v res=%+v", name, err, res)
 		}
-		return res.StructuredContent.(map[string]any)
+		return plainJSON(res.StructuredContent.(map[string]any))
 	}
 
 	if a := call("get_asn", map[string]any{"asn_number": "ASN-1"}); a["supplier_ref"] != "ACME" || a["state"] != "Registered" || a["version"] != 1.0 {
