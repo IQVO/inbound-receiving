@@ -189,25 +189,27 @@ func (p *ReceivingPolicy) event() ReceivingPolicyDeclared {
 // side may be entirely unset (both zero) only when the other side is set: a
 // policy with no band at all is refused like any other malformed band.
 func validateBand(b BandInput) error {
-	over, under := sideValid(b.Over, b.OverStop), sideValid(b.Under, b.UnderStop)
-	if over && under {
-		return nil
+	overSet, underSet := sideSet(b.Over, b.OverStop), sideSet(b.Under, b.UnderStop)
+	if !overSet && !underSet {
+		return ErrInvalidBand
 	}
-	if b.Over == 0 && b.OverStop == 0 && under {
-		return nil
+	if overSet && !sideValid(b.Over, b.OverStop) {
+		return ErrInvalidBand
 	}
-	if b.Under == 0 && b.UnderStop == 0 && over {
-		return nil
+	if underSet && !sideValid(b.Under, b.UnderStop) {
+		return ErrInvalidBand
 	}
-	return ErrInvalidBand
+	return nil
 }
 
-// sideValid reports 0 <= tolerance < hard_stop <= 1 for one side. Both values
-// zero is an UNSET side (valid only alongside a set one).
+// sideSet reports whether a side carries any value at all (both zero is an
+// UNSET side).
+func sideSet(tolerance, stop float64) bool {
+	return tolerance != 0 || stop != 0
+}
+
+// sideValid reports 0 <= tolerance < hard_stop <= 1 for one SET side.
 func sideValid(tolerance, stop float64) bool {
-	if tolerance == 0 && stop == 0 {
-		return true
-	}
 	return tolerance >= 0 && tolerance < stop && stop <= 1
 }
 
