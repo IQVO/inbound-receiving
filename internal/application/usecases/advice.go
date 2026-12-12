@@ -55,19 +55,21 @@ func (w Writer) issueAdvice(ctx context.Context, r *receipt.Receipt, supplierRef
 	return true, event.WithinSLA, nil
 }
 
-// HoldLineCommand is the input of HoldReceiptLine. ExpectedVersion 0 means
-// "not sent".
+// HoldLineCommand is the input of HoldReceiptLine. Reason is QC_PENDING or
+// SUSPECT (ADR 0029). ExpectedVersion 0 means "not sent".
 type HoldLineCommand struct {
 	ReceiptID       string
 	LineNo          int
 	Quantity        int64
+	Reason          string
 	ExpectedVersion int64
 }
 
 // HoldReceiptLine declares Quantity Good units of a line held (ADR 0023). It is
 // an explicit command, never raised automatically. It is not naturally
 // idempotent (a repeat holds more units, up to the Good units received), so a
-// caller that retries sends ExpectedVersion. It raises no event: the hold
+// caller that retries sends ExpectedVersion. It raises ReceiptLineHeld through
+// the outbox in the same unit of work as the save (ADR 0029); the hold also
 // appears on the receiving advice at close.
 type HoldReceiptLine struct {
 	Writer
@@ -89,10 +91,11 @@ func (uc *HoldReceiptLine) Handle(ctx context.Context, cmd HoldLineCommand) (*re
 		if err := checkVersion(cmd.ExpectedVersion, loaded); err != nil {
 			return err
 		}
-		if err := r.HoldLine(cmd.LineNo, cmd.Quantity); err != nil {
+		events, err := r.HoldLine(cmd.LineNo, cmd.Quantity, receipt.HoldReason(cmd.Reason), uc.now())
+		if err != nil {
 			return err
 		}
-		if err := uc.saveReceipt(ctx, r, loaded, nil); err != nil {
+		if err := uc.saveReceipt(ctx, r, loaded, events); err != nil {
 			return err
 		}
 		out = r

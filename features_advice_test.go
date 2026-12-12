@@ -142,7 +142,7 @@ func (w *world) theAdviceLineHasNoDiscrepancy(no int) error {
 }
 
 func (w *world) theOperatorHolds(ctx context.Context, qty int64, line int) error {
-	_, err := (&usecases.HoldReceiptLine{Writer: w.writer}).Handle(ctx, usecases.HoldLineCommand{ReceiptID: w.receipt, LineNo: line, Quantity: qty})
+	_, err := (&usecases.HoldReceiptLine{Writer: w.writer}).Handle(ctx, usecases.HoldLineCommand{ReceiptID: w.receipt, LineNo: line, Quantity: qty, Reason: "QC_PENDING"})
 	w.holdErr = err
 	return nil
 }

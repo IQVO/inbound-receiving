@@ -153,7 +153,7 @@ func TestReceiptKeepsLastReceivedAndHeldAcrossSaves(t *testing.T) {
 		t.Fatal("the scan must stamp last_received_at")
 	}
 	hold := &usecases.HoldReceiptLine{Writer: aw.w}
-	if _, err := hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 5}); err != nil {
+	if _, err := hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 5, Reason: "QC_PENDING"}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := postgres.NewReceiptRepo(aw.pool).Get(ctx, receipt.ID(id))
