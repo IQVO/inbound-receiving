@@ -31,6 +31,7 @@ var (
 	}
 	analyticsIgnored = []string{
 		"ReceiptCartonReceived", "CartonDiscrepancyRaised", "ReceivingAdviceOverdue", "ReceivingPolicyDeclared",
+		"ReceiptLineHeld",
 	}
 )
 

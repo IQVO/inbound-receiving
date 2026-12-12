@@ -42,6 +42,7 @@ Topic `warehouse.inbound-receiving.events`, written by the outbox relay: eleven 
 | `asn.AsnLateForArrival` | no request: raised once per ASN at `POST /receipts` (OpenReceipt, the only place an ASN and an appointment meet), when the ASN's `registered_at` is after the arrival of the appointment's earliest yard visit (ADR 0025) | `asn_number`, `supplier_ref`, `appointment_id`, `visit_id`, `asn_registered_at`, `arrived_at`, `lateness_seconds` |
 | `receipt.ReceiptOpened` | `POST /receipts` | `receipt_id`, `asn_number`, `appointment_id?`, `door_code?`, `opened_at` |
 | `receipt.ReceiptLineReceived` | `POST /receipts/{receiptId}/lines` | `receipt_id`, `asn_number`, `line_no`, `sku`, `quantity`, `condition` (`Good` or `Damaged`), `received_at`, `owner_ref?`, `pack_gtin?`, `cases?`, `sscc?` |
+| `receipt.ReceiptLineHeld` | no route yet: raised by the `HoldReceiptLine` command, once per hold, in the same transaction ([ADR 0029](/docs/adr/0029-receiving-holds-are-published-as-receipt-line-held)) | `receipt_id`, `asn_number`, `line_no`, `sku`, `quantity` (the Good units of this hold), `reason` (`QC_PENDING` or `SUSPECT`), `owner_ref?`, `held_at` |
 | `receipt.ReceiptCartonReceived` | `POST /receipts/{receiptId}/scans` (a carton accepted; identity only) | `receipt_id`, `asn_number`, `owner_ref?`, `sscc?`, `parent_sscc?`, `sealed`, `lpn`, `contents[]` = `{line_no, sku, gtin, qty, lot?, expiry?, condition}`, `received_at`, and, additive and optional ([ADR 0024](/docs/adr/0024-gs1-label-receiving-validation-destination-earliest-best-before-and-receiver-assigned-sscc)), `sscc_source?`, `best_before?`, `expiry?`, `production_date?`, `packaging_date?`, `serial?`, `purchase_order?`, `ship_to_gln?`, `ship_for_gln?` |
 | `receipt.CartonDiscrepancyRaised` | `POST /receipts/{receiptId}/scans` (a refused scan) and `POST /receipts/{receiptId}/closures` (`MissingCarton`, and the label findings `LabelNonCompliant` / `WrongDestination` of a scan, ADR 0024) | `receipt_id`, `sscc?`, `kind`, `expected?`, `actual?`, `at`, `w13_code?`, `cbv_disposition?`, `supplier_ref?` |
 | `receipt.ReceiptClosed` | `POST /receipts/{receiptId}/closures` | `receipt_id`, `asn_number`, `closed_at`, `discrepancies[]` = `{line_no, sku, kind, expected_qty, received_qty, damaged_qty}` |
@@ -55,8 +56,12 @@ Topic `warehouse.inbound-receiving.events`, written by the outbox relay: eleven 
 `w13_code` and `cbv_disposition`, ADR 0023; `CartonDiscrepancyRaised` carries the carton kinds, listed on
 [Domain events](/docs/ddd/domain-events));
 `discrepancies` is present and empty when everything matched. `received_qty` is
-good + damaged. `ReceiptLineReceived` is the **handover event**:
-inventory-storage books `condition=Good` quantities only.
+good + damaged. `ReceiptLineReceived` is the **handover event**: inventory-storage
+books `condition=Good` quantities as stock and `condition=Damaged` quantities as
+held stock (inventory-storage ADR 0052). Good units later declared held are
+announced by `ReceiptLineHeld`, the only signal a consumer books a receiving hold
+from, never `ReceivingAdviceIssued.held_qty`
+([ADR 0029](/docs/adr/0029-receiving-holds-are-published-as-receipt-line-held)).
 
 ## Consumed
 

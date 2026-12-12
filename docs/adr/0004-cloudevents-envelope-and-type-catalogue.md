@@ -45,6 +45,7 @@ catalogue of every type inbound-receiving publishes or consumes;
 | `com.warehouse.wms.inbound-receiving.dockappointment.DockAppointmentCompleted` | appointment_id | appointment_id | (retired, ADR 0022) the receipt opened from the appointment closes |
 | `com.warehouse.wms.inbound-receiving.receipt.ReceiptOpened` | receipt_id | asn_number | receiving of an ASN starts |
 | `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived` | receipt_id | asn_number | a quantity is received against a line |
+| `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld` | receipt_id | asn_number | Good units of a line, already handed over, are declared held (`QC_PENDING` or `SUSPECT`) (ADR 0029) |
 | `com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived` | receipt_id | asn_number | a carton (or one case) is received: identity only, never quantity (ADR 0012) |
 | `com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised` | receipt_id | asn_number | a finding about a physical carton, one of the kinds of ADR 0012 and ADR 0014 |
 | `com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed` | receipt_id | asn_number | receiving ends |
@@ -71,6 +72,7 @@ guaranteed; consumers must not depend on it.
 | `dockappointment.DockAppointmentCompleted` | `appointment_id`, `door_code`, `completed_at` |
 | `receipt.ReceiptOpened` | `receipt_id`, `asn_number`, `appointment_id?`, `door_code?`, `opened_at` |
 | `receipt.ReceiptLineReceived` | `receipt_id`, `asn_number`, `line_no`, `sku`, `quantity`, `condition` (`Good` or `Damaged`), `received_at` |
+| `receipt.ReceiptLineHeld` | `receipt_id`, `asn_number`, `line_no`, `sku`, `quantity`, `reason` (`QC_PENDING` or `SUSPECT`), `owner_ref?`, `held_at` (ADR 0029) |
 | `receipt.ReceiptCartonReceived` | `receipt_id`, `asn_number`, `sscc`?, `parent_sscc`?, `sealed`, `lpn`, `contents[]` (`line_no`, `sku`, `gtin`, `qty`, `condition`), `received_at` |
 | `receipt.CartonDiscrepancyRaised` | `receipt_id`, `sscc`?, `kind`, `expected`?, `actual`?, `at` |
 | `receipt.ReceiptClosed` | `receipt_id`, `asn_number`, `closed_at`, `discrepancies[]` = `{line_no, sku, kind, expected_qty, received_qty, damaged_qty}`, `kind` in `Short`, `Over`, `Damaged`, `OverTolerance`, `UnderTolerance` (ADR 0026), plus `reason_code` on the two tolerance kinds and an optional `tolerance` object `{over_tolerance, under_tolerance, over_hard_stop, under_hard_stop}` present when a policy was applied |

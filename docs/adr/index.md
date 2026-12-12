@@ -17,7 +17,7 @@ below give the evidence.
 | --- | --- | --- |
 | [0001](./0001-inbound-receiving-bounded-context.md) | inbound-receiving as the owner of the inbound dock workflow | Accepted (2026-10-08); `permissive` defaults superseded by 0011 |
 | [0002](./0002-aggregates-and-invariants.md) | Aggregates and invariants | Accepted (2026-10-08); the `DockAppointment` aggregate amended by 0019 |
-| [0003](./0003-local-copies-and-handover.md) | Local copies, consumed contracts and the handover to inventory-storage | Accepted (2026-10-08); `permissive` mode superseded by 0011; third local copy added by 0019 |
+| [0003](./0003-local-copies-and-handover.md) | Local copies, consumed contracts and the handover to inventory-storage | Accepted (2026-10-08); `permissive` mode superseded by 0011; third local copy added by 0019; the "Good only" handover bullet superseded by 0029 |
 | [0004](./0004-cloudevents-envelope-and-type-catalogue.md) | CloudEvents envelope and type catalogue | Accepted (2026-10-08); per-key ordering amended by 0007; the `dockappointment` types retired by 0019; their rows marked retired by 0022 |
 | [0005](./0005-mcp-server-adoption.md) | MCP server adoption (read-only, unauthenticated, additive) | Accepted (2026-10-08); in-memory fallback superseded by 0011 |
 | [0006](./0006-analytics-read-side.md) | Analytics read side: analytics stream, projector and receiving performance report over a separate analytical database | Accepted (2026-10-08) |
@@ -43,6 +43,7 @@ below give the evidence.
 | [0026](./0026-receiving-tolerance-policy-bands-override-and-hard-stop.md) | Receiving tolerance policy: `ReceivingPolicy` at (owner, supplier) grain, auto-accept within band, override with reason between band and hard stop, 409 above (`ReceivingPolicyDeclared`, `OverTolerance`/`UnderTolerance`, the `tolerance` report block) | Accepted (2026-11-13); extends 0002, 0004, 0017, 0023, 0025 |
 | [0027](./0027-idempotency-replay-classes-a-retryable-refusal-is-not-stored.md) | Idempotency replay classes: every problem type is `FINAL`, `OUTCOME` or `RETRYABLE` on its catalogue entry; a `RETRYABLE` refusal is not stored and its key is released | Accepted (2026-11-19); narrows 0017 |
 | [0028](./0028-consumer-groups-wait-for-their-topics-before-joining.md) | Consumer groups wait for their consumed topics to exist before joining (topic metadata poll, no upper bound, clean cancel) | Accepted (2026-11-28); closes 0011's known limit (see [Status notes](#status-notes)) |
+| [0029](./0029-receiving-holds-are-published-as-receipt-line-held.md) | Receiving holds are published as `ReceiptLineHeld` (the Hold command takes `QC_PENDING` or `SUSPECT`; each hold is its own outbox fact) | Accepted (2026-12-12); supersedes 0003's "Good only" bullet; extends 0004, 0023 |
 
 ## Status notes
 
