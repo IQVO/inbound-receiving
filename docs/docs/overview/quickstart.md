@@ -155,7 +155,7 @@ It reads the same Postgres as `cmd/api` (`DATABASE_URL` is required). See
 ## Kafka and the consumer groups
 
 `docker-compose.yml` starts the same single-node Kafka the tests use
-(`confluentinc/confluent-local`, topics auto-created on first write). The kind
+(`confluentinc/confluent-local`, topics auto-created on first write). The k3s
 cluster's broker also listens on `localhost:9092`: when it is up, start compose
 with `KAFKA_HOST_PORT=19092` and use `KAFKA_BROKERS=localhost:19092`, or point
 at the cluster broker directly.
@@ -183,7 +183,7 @@ Both need a real Postgres (there is no in-memory mode); the projector also
 needs Kafka, and `cmd/api` publishes the analytics events. Details:
 [Runbook — Reports API](../operations/runbook.md#reports-api-cmdinbound-reports).
 
-## In the kind cluster
+## In the k3s cluster
 
 warehouse-infra deploys the chart with every component on. Through Kong the
 API is at `http://localhost:8000/api/inbound-receiving/...` (for example

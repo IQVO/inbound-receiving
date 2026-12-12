@@ -51,7 +51,7 @@ see [Observability](./observability.md) for their fields.
 | `422 unknown-asn`, `unknown-appointment`, `asn-not-on-appointment`, `line-not-on-asn` | a referenced aggregate or line does not exist / is not covered | the referenced resource | fix the reference |
 | `400` validation slugs (`invalid-sku`, `invalid-quantity`, `invalid-window`, `window-in-past`, `duplicate-sku`, …) | domain value rejected | `detail` of the problem | fix the input |
 | `500 internal-error` | any unmapped error (usually the database) | api logs around the request | fix the dependency |
-| Browser call blocked by CORS | origin not in `CORS_ALLOWED_ORIGINS` (default only `http://localhost:5173`) | browser console | add the origin; in kind Kong's CORS plugin handles browsers |
+| Browser call blocked by CORS | origin not in `CORS_ALLOWED_ORIGINS` (default only `http://localhost:5173`) | browser console | add the origin; in k3s Kong's CORS plugin handles browsers |
 
 ## Kafka and the outbox
 
