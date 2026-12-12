@@ -86,3 +86,24 @@ func TestARefusedHoldRaisesNoEvent(t *testing.T) {
 		t.Fatalf("closed: events = %v err = %v", events, err)
 	}
 }
+
+// Each hold is its own fact (ADR 0029): a second hold on the same line carries
+// the units of that hold, never the running total the line holds.
+func TestASecondHoldCarriesOnlyItsOwnUnits(t *testing.T) {
+	r := opened(t)
+	receive(t, r, 1, 10, ConditionGood)
+	if _, err := r.HoldLine(1, 3, HoldQCPending, at(1)); err != nil {
+		t.Fatal(err)
+	}
+	events, err := r.HoldLine(1, 2, HoldSuspect, at(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, ok := onlyEvent(t, events).(ReceiptLineHeld)
+	if !ok || held.Quantity != 2 || held.Reason != HoldSuspect {
+		t.Fatalf("second hold event = %+v, want quantity 2 (this hold) for SUSPECT", held)
+	}
+	if got := r.Lines()[0].Held(); got != 5 {
+		t.Fatalf("line held = %d, want 5 (the sum of both holds)", got)
+	}
+}

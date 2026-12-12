@@ -29,6 +29,7 @@ Feature: A receiving hold retracts the held Good units from the handover (ADR 00
     And the operator holds 2 units of line 1 for "SUSPECT"
     And the receipt is closed
     Then the outbox holds 2 ReceiptLineHeld events
+    And the ReceiptLineHeld says line 1 of "SKU-1", 2 units held for "SUSPECT" at "2026-10-09T07:00:00Z"
     And the advice line 1 received 40, accepted 35, rejected 0 and held 5
 
   Scenario: A reason outside QC_PENDING and SUSPECT is refused and publishes nothing
