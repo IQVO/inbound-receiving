@@ -81,6 +81,18 @@ type lineReceivedData struct {
 	SSCC       string `json:"sscc,omitempty"`
 }
 
+// lineHeldData is the payload of ReceiptLineHeld (ADR 0029).
+type lineHeldData struct {
+	ReceiptID string `json:"receipt_id"`
+	AsnNumber string `json:"asn_number"`
+	LineNo    int    `json:"line_no"`
+	SKU       string `json:"sku"`
+	Quantity  int64  `json:"quantity"`
+	Reason    string `json:"reason"`
+	OwnerRef  string `json:"owner_ref,omitempty"`
+	HeldAt    string `json:"held_at"`
+}
+
 type cartonContentData struct {
 	LineNo    int    `json:"line_no"`
 	SKU       string `json:"sku"`

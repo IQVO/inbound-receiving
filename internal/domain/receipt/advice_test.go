@@ -21,7 +21,7 @@ func TestHoldLineDeclaresGoodUnitsHeld(t *testing.T) {
 	receive(t, r, 1, 30, ConditionGood)
 	receive(t, r, 1, 4, ConditionDamaged)
 	before := r.Version()
-	if err := r.HoldLine(1, 5); err != nil {
+	if _, err := r.HoldLine(1, 5, HoldQCPending, t0); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.Lines()[0].Held(); got != 5 {
@@ -30,7 +30,7 @@ func TestHoldLineDeclaresGoodUnitsHeld(t *testing.T) {
 	if r.Version() != before+1 {
 		t.Fatalf("version = %d, want %d (a hold is a change of the receipt)", r.Version(), before+1)
 	}
-	if err := r.HoldLine(1, 25); err != nil {
+	if _, err := r.HoldLine(1, 25, HoldQCPending, t0); err != nil {
 		t.Fatalf("holding up to every Good unit not yet held must be allowed: %v", err)
 	}
 	if got := r.Lines()[0].Held(); got != 30 {
@@ -59,23 +59,23 @@ func TestHoldLineRefusals(t *testing.T) {
 		{"only damaged received", 2, 1, ErrHoldExceedsGood},
 	} {
 		v := r.Version()
-		if err := r.HoldLine(tc.line, tc.qty); !errors.Is(err, tc.want) {
+		if _, err := r.HoldLine(tc.line, tc.qty, HoldQCPending, t0); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
 		}
 		if r.Version() != v || r.Lines()[0].Held() != 0 {
 			t.Errorf("%s: a refused hold must change nothing", tc.name)
 		}
 	}
-	if err := r.HoldLine(1, 10); err != nil {
+	if _, err := r.HoldLine(1, 10, HoldQCPending, t0); err != nil {
 		t.Fatalf("exactly the good units must be holdable: %v", err)
 	}
-	if err := r.HoldLine(1, 1); !errors.Is(err, ErrHoldExceedsGood) {
+	if _, err := r.HoldLine(1, 1, HoldQCPending, t0); !errors.Is(err, ErrHoldExceedsGood) {
 		t.Fatalf("a second hold past the good units: %v", err)
 	}
 	if _, err := r.Close(t0); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.HoldLine(1, 1); !errors.Is(err, ErrReceiptClosed) {
+	if _, err := r.HoldLine(1, 1, HoldQCPending, t0); !errors.Is(err, ErrReceiptClosed) {
 		t.Fatalf("hold on a closed receipt: %v", err)
 	}
 }
@@ -85,7 +85,7 @@ func TestHoldAndLastReceivedSurviveStorage(t *testing.T) {
 	if _, err := r.ReceiveLine(1, 10, ConditionGood, at(7)); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.HoldLine(1, 4); err != nil {
+	if _, err := r.HoldLine(1, 4, HoldQCPending, t0); err != nil {
 		t.Fatal(err)
 	}
 	p := r.Persisted()
@@ -148,7 +148,7 @@ func TestLastReceivedAtFollowsEveryReceivingAction(t *testing.T) {
 	if !r.LastReceivedAt().Equal(at(8)) {
 		t.Fatalf("after cases: %v", r.LastReceivedAt())
 	}
-	if err := r.HoldLine(1, 1); err != nil {
+	if _, err := r.HoldLine(1, 1, HoldQCPending, t0); err != nil {
 		t.Fatal(err)
 	}
 	if !r.LastReceivedAt().Equal(at(8)) {
@@ -217,7 +217,7 @@ func closedWithExceptions(t *testing.T) *Receipt {
 			t.Fatal(err)
 		}
 	}
-	if err := r.HoldLine(1, 5); err != nil {
+	if _, err := r.HoldLine(1, 5, HoldQCPending, t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.Close(at(20)); err != nil {

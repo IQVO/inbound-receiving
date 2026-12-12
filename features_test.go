@@ -539,6 +539,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerLabels(sc)
 	w.registerStows(sc)
 	w.registerAdvice(sc)
+	w.registerHold(sc)
 	w.registerAsnTimeliness(sc)
 	w.registerRules(sc)
 	w.registerTolerance(sc)

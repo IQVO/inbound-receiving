@@ -18,7 +18,7 @@ non-test Go for `com.warehouse.wms.inbound-receiving.*` types).
 
 | Consumer | Types consumed | Consumer group env | What it does with them | Its ADR |
 | --- | --- | --- | --- | --- |
-| `inventory-storage` (Core) | `receipt.ReceiptLineReceived`, `receipt.ReceiptCartonReceived` | `INBOUND_RECEIPT_CONSUMER_GROUP` (required, boot error if unset: its ADR 0042; warehouse-infra pins `inventory-storage-inbound-receipts`) | for `condition=Good` lines runs its ReceiveStock use case, so the units are staged and Unlocated until stowed; `Damaged` lines are counted (`inventory.inbound_receipt_units{outcome=damaged_not_booked}`), not booked; an accepted carton becomes a sealed container (LPN) with its cases; redelivery is deduped on the CloudEvents id | 0037, 0045, 0046 |
+| `inventory-storage` (Core) | `receipt.ReceiptLineReceived`, `receipt.ReceiptCartonReceived` | `INBOUND_RECEIPT_CONSUMER_GROUP` (required, boot error if unset: its ADR 0042; warehouse-infra pins `inventory-storage-inbound-receipts`) | for `condition=Good` lines runs its ReceiveStock use case, so the units are staged and Unlocated until stowed; `Damaged` lines are booked as held stock with reason `DAMAGED` (its ADR 0052); an accepted carton becomes a sealed container (LPN) with its cases; redelivery is deduped on the CloudEvents id | 0037, 0045, 0046, 0052 |
 | `network-fulfillment` (fleet side of the retail network) | `receipt.ReceiptCartonReceived`, `receipt.CartonDiscrepancyRaised`, `receipt.ReceiptClosed` | `INBOUND_RECEIPT_CONSUMER_GROUP` (warehouse-infra pins `network-fulfillment-inbound-receiving`) | closes the seller inbound loop: the receipt of a seller shipment (cartons accepted, their findings, the closing line kinds) goes back to the vendor as the shipment's receipt with its discrepancies | 0028 |
 | `exception-management` | `receipt.CartonDiscrepancyRaised` | `CARTON_DISCREPANCY_CONSUMER_GROUP` | opens and routes one exception case per carton finding | 0006 |
 | `yard-management` | `asn.ASNRegistered`, `asn.ASNCancelled`, `receipt.ReceiptOpened`, `receipt.ReceiptClosed` | `INBOUND_RECEIVING_CONSUMER_GROUP` | keeps a local copy of expected inbound ASNs and of receipts per door; a closed receipt auto-completes the unload at the door (AutoCompleteUnload) | 0003, 0009 |
@@ -28,6 +28,11 @@ non-test Go for `com.warehouse.wms.inbound-receiving.*` types).
 and `asn.AsnLateForArrival` (the ASN-timeliness fact, [ADR 0025](/docs/adr/0025-asn-timeliness-from-the-visit-arrival-copy-and-flat-soi-asn-receiving))
 have **no consumer yet** outside this service's own projector, which folds their
 analytics copies into `GET /reports/receiving-performance`.
+
+`receipt.ReceiptLineHeld` ([ADR 0029](/docs/adr/0029-receiving-holds-are-published-as-receipt-line-held))
+has **no consumer yet**: its AsyncAPI message carries `x-no-consumer-reason`
+until inventory-storage declares the consumer that moves the held Good units
+into held stock.
 
 `policy.ReceivingPolicyDeclared` ([ADR 0026](/docs/adr/0026-receiving-tolerance-policy-bands-override-and-hard-stop))
 has **no consumer yet**: it is a declaration others (supplier scorecards, a sampling driver)
@@ -70,8 +75,12 @@ Classifications of neighbours come from the warehouse-docs contexts table.
 - **Event-driven, never synchronous.** No REST or MCP call goes between
   `inbound-receiving` and `inventory-storage` in either direction and there is
   no acknowledgement event back.
-- **Good only.** `Damaged` units are recorded on the receipt and counted in its
-  discrepancies, but not booked as receivable stock. Quarantine is a later ADR.
+- **Good units, then holds** ([ADR 0029](/docs/adr/0029-receiving-holds-are-published-as-receipt-line-held)).
+  Good units are handed over by `ReceiptLineReceived`; Good units later
+  declared held (`QC_PENDING` or `SUSPECT`) are announced by
+  `ReceiptLineHeld`, one fact per hold. `Damaged` units are recorded on the
+  receipt and counted in its discrepancies; inventory-storage books them as
+  held stock (its ADR 0052).
 - **Stow stays an RF action** (item scan plus location scan in
   `inventory-storage`); this context prescribes no location.
 - **Failure on the far side** (for example inventory-storage rejects the SKU) is

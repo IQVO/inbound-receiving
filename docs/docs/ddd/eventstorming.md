@@ -59,7 +59,7 @@ flowchart LR
   E8 --> X8
 
   H1[/"Hotspot: no tolerance policy for over-receipt"/]:::hot -.-> E8
-  H2[/"Hotspot: Damaged units have no quarantine flow"/]:::hot -.-> E7
+  H2[/"Hotspot: ReceiptLineHeld has no consumer yet (ADR 0029)"/]:::hot -.-> E7
 ```
 
 Source: `internal/application/usecases/*.go`, `internal/domain/*/events.go`,
@@ -85,8 +85,11 @@ Taken from real gaps in the ADRs, not invented:
 
 1. **No tolerance policy.** v1 reports every difference; accepting up to x %
    over-receipt silently is "a later, separately decided change" (ADR 0002).
-2. **Damaged units have no quarantine flow.** They are recorded and counted but
-   not booked as stock; "a quarantine flow is a later ADR" (ADR 0001, ADR 0003).
+2. **Damaged and held units.** A quarantine flow was "a later ADR" (ADR 0001,
+   ADR 0003). It is now split: inventory-storage books the Damaged lines of
+   `ReceiptLineReceived` as held stock (inventory-storage ADR 0052), and a
+   receiving hold of Good units is published as `ReceiptLineHeld` (ADR 0029).
+   No consumer reads `ReceiptLineHeld` yet.
 3. **No compensation on the far side.** If `inventory-storage` rejects a line it
    skips and logs; the receipt's counts stay the source of truth (ADR 0003).
 4. **Eventually consistent local copies.** The copies are always enforced
