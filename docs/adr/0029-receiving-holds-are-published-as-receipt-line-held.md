@@ -63,3 +63,8 @@ immutable, so the supersession is recorded here and in the [index](./index.md).
   and disposition stay inventory-storage's (its ADR 0052).
 - If units were already stowed or reserved when the hold arrives, resolving the
   rest is the consumer's concern; this context sends the fact only.
+- The command is not naturally idempotent (ADR 0023): a retry with the expected
+  version is refused, but a retry without it holds again and raises a second
+  `ReceiptLineHeld`, which a consumer books as more held units. Any future REST
+  or MCP route for `HoldReceiptLine` must therefore require `If-Match` (the
+  expected version) or an `Idempotency-Key`.
