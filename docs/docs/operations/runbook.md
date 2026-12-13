@@ -17,11 +17,11 @@ adapters they wire. Configuration knobs are listed per binary on
 
 One container image (`Dockerfile`) carries every binary under `/app`
 (`/app/api` is the default entrypoint; the other Deployments set `command`).
-The Helm chart is **`charts/inbound-receiving`**. In the fleet's kind cluster
+The Helm chart is **`charts/inbound-receiving`**. In the fleet's k3s cluster
 warehouse-infra installs it through Terraform/ArgoCD
 (`warehouse-infra/terraform/locals.tf`, values in
 `warehouse-infra/helm-values/inbound-receiving.yaml`), with the image
-side-loaded by `kind load docker-image` (`pullPolicy: IfNotPresent`).
+pulled from `ghcr.io/iqvo` by its released tag (nothing is side-loaded).
 
 | Component label | Template | Command | Container port | Service | Enabled by |
 |---|---|---|---|---|---|
@@ -37,7 +37,7 @@ consumer group is missing, when `kafka.enabled` is `false`, when
 `config.eventPublisher` or a mode is anything but `kafka` (also through
 `extraEnv`), and when `analytics.enabled` has no DSN source (ADR 0011).
 
-In the kind cluster warehouse-infra enables everything: `eventPublisher:
+In the k3s cluster warehouse-infra enables everything: `eventPublisher:
 kafka`, `productMode: kafka` with group `inbound-receiving-product`,
 `dockDoorMode: kafka` with group `inbound-receiving-dock-doors`,
 `kafka.enabled`, `mcp`, `analytics` (database `inbound_receiving_analytics`)
@@ -87,8 +87,8 @@ MCP and reports binaries simply drain HTTP (10 s cap).
 
 | Database | Owner binaries | Migrations | Tables |
 |---|---|---|---|
-| OLTP (`inbound_receiving` in kind) | `cmd/api` (read/write), `cmd/mcp` (reads) | `internal/adapters/outbound/postgres/migrations/0001_inbound_receiving.up.sql` (+ `0002_housekeeping_indexes.up.sql`, sweeper indexes), embedded | `asns`, `asn_lines`, `appointments`, `appointment_asns`, `receipts`, `receipt_lines`, `known_skus`, `dock_doors`, `outbox_events`, `processed_events`, `idempotency_keys` |
-| Analytical (`inbound_receiving_analytics` in kind) | `cmd/inbound-projector` (only writer), `cmd/inbound-reports` (read-only) | `analytics/migrations/0001_receiving_performance.up.sql`, embedded | `analytics_processed_events`, `asn_facts`, `appointment_facts`, `receipt_facts`, `receipt_line_events`, `receipt_discrepancies` |
+| OLTP (`inbound_receiving` in k3s) | `cmd/api` (read/write), `cmd/mcp` (reads) | `internal/adapters/outbound/postgres/migrations/0001_inbound_receiving.up.sql` (+ `0002_housekeeping_indexes.up.sql`, sweeper indexes), embedded | `asns`, `asn_lines`, `appointments`, `appointment_asns`, `receipts`, `receipt_lines`, `known_skus`, `dock_doors`, `outbox_events`, `processed_events`, `idempotency_keys` |
+| Analytical (`inbound_receiving_analytics` in k3s) | `cmd/inbound-projector` (only writer), `cmd/inbound-reports` (read-only) | `analytics/migrations/0001_receiving_performance.up.sql`, embedded | `analytics_processed_events`, `asn_facts`, `appointment_facts`, `receipt_facts`, `receipt_line_events`, `receipt_discrepancies` |
 
 - **When migrations run:** at process start, before the pool opens, inside
   `bootretry`. `cmd/api` and `cmd/mcp` both run the OLTP migrations (either
@@ -137,8 +137,8 @@ All messages are CloudEvents 1.0 in structured mode
 | `warehouse.inbound-receiving.events` | produced | `cmd/api` (outbox relay) | — | the 8 integration events (`ASNRegistered`, `ASNCancelled`, `ReceiptOpened`, `ReceiptLineReceived`, `ReceiptCartonReceived`, `CartonDiscrepancyRaised`, `ReceiptClosed`, `ReceiptStowCompleted`); key = ASN number (ASN and receipt events). The four legacy `DockAppointment*` events are no longer raised (ADR 0019) and the `republish-appointments` command is removed (ADR 0022) |
 | `warehouse.inbound-receiving.analytics` | produced and consumed | `cmd/api` produces; `cmd/inbound-projector` consumes | `ANALYTICS_CONSUMER_GROUP` (`inbound-receiving-analytics`) | same 8 events, same `id` and `type` as the integration row (the projector folds six of them plus the historical `DockAppointment*` ones; the two carton types are ignored), `dataschema` `...:analytics:...` |
 | `warehouse.inbound-receiving.analytics.dlq` | produced | `cmd/inbound-projector` | — | raw poison message + `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error`, `x-dlq-failed-at` headers; auto-created on first write |
-| `warehouse.product-master.events` | consumed | `cmd/api` (always on) | `PRODUCT_CONSUMER_GROUP` (`inbound-receiving-product` in kind), `PACKAGING_CONSUMER_GROUP` | `ProductRegistered` fills `known_skus`; `ProductPackLevelDeclared` / `ProductPackLevelRetired` fill the packaging view |
-| `warehouse.facility.events` | consumed | `cmd/api` (always on) | `DOCK_DOOR_CONSUMER_GROUP` (`inbound-receiving-dock-doors` in kind) | `LocationSlotRegistered` / `LocationSlotDecommissioned` maintain `dock_doors` |
+| `warehouse.product-master.events` | consumed | `cmd/api` (always on) | `PRODUCT_CONSUMER_GROUP` (`inbound-receiving-product` in k3s), `PACKAGING_CONSUMER_GROUP` | `ProductRegistered` fills `known_skus`; `ProductPackLevelDeclared` / `ProductPackLevelRetired` fill the packaging view |
+| `warehouse.facility.events` | consumed | `cmd/api` (always on) | `DOCK_DOOR_CONSUMER_GROUP` (`inbound-receiving-dock-doors` in k3s) | `LocationSlotRegistered` / `LocationSlotDecommissioned` maintain `dock_doors` |
 | `warehouse.dock-scheduling.events` | consumed | `cmd/api` (always on) | `DOCK_APPOINTMENT_CONSUMER_GROUP` | `DockAppointmentBooked` / `Cancelled` / `Rescheduled` / `DoorReassigned` maintain the `appointments` copy (ADR 0019, ADR 0020) |
 | `warehouse.yard-management.events` | consumed | `cmd/api` (always on) | `VISIT_ARRIVAL_CONSUMER_GROUP` | `VisitCheckedIn` fills `visit_arrivals` (ADR 0021) |
 | `warehouse.inventory.events` | consumed | `cmd/api` (always on) | `CARTON_STOW_CONSUMER_GROUP` | `ContainerStowed` fills `carton_stows` (ADR 0021) |
@@ -388,7 +388,7 @@ applied is a no-op.
 The DSNs come from Secrets (`database.existingSecret` keys `DATABASE_URL` and
 `MIGRATIONS_DATABASE_URL`; analytics Secret keys `ANALYTICS_DATABASE_URL` and
 `ANALYTICS_READER_DATABASE_URL`). The binaries read them only at start: update
-the Secret, then `kubectl rollout restart` the affected Deployments. In kind
+the Secret, then `kubectl rollout restart` the affected Deployments. In k3s
 the passwords are generated by Terraform (`random_password.service_db`).
 
 ### Reset a stuck consumer

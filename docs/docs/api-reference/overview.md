@@ -9,7 +9,7 @@ sidebar_position: 1
 
 | Interface | Source of truth | Notes |
 | --- | --- | --- |
-| REST | `apis/openapi.yaml` (OpenAPI 3.0.3, version 1.0.0) | Pages under *REST* are generated from the spec; do not edit them by hand. Servers: `http://localhost:8080` (local) and `http://localhost:8000/api/inbound-receiving` (kind cluster through Kong; `warehouse-infra` routes it on its `develop`). |
+| REST | `apis/openapi.yaml` (OpenAPI 3.0.3, version 1.0.0) | Pages under *REST* are generated from the spec; do not edit them by hand. Servers: `http://localhost:8080` (local) and `http://localhost:8000/api/inbound-receiving` (k3s cluster through Kong; `warehouse-infra` routes it on its `develop`). |
 | Events | `apis/asyncapi.yaml` (AsyncAPI 2.6.0, version 1.0.0) | Summarised on the [event catalogue](/docs/api-reference/events). |
 | MCP | `internal/adapters/inbound/mcp/tools.go` (pinned by `testdata/tool_registry.golden.json`) | Read-only server `cmd/mcp` on `:8090` (Streamable HTTP at `/` and `/mcp`), [ADR 0005](/docs/adr/0005-mcp-server-adoption). See [MCP tools](#mcp-tools) below. |
 
