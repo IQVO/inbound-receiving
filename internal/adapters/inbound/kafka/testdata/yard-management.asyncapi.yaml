@@ -16,11 +16,11 @@ info:
     and yard checks (ADR 0001, 0002).
 
 
-    **Published.** Five aggregates (YardVisit, Trailer, YardMove, YardCheck, Inspection) raise 23 event types through a transactional
+    **Published.** Five aggregates (YardVisit, Trailer, YardMove, YardCheck, Inspection) raise 24 event types through a transactional
     outbox: the aggregate row and its events are written in ONE database transaction and a relay drains them to Kafka (at-least-once;
-    the CloudEvents `id` is stored with the outbox row). Thirteen types are integration events on `warehouse.yard-management.events`
+    the CloudEvents `id` is stored with the outbox row). Fourteen types are integration events on `warehouse.yard-management.events`
     (VisitCheckedIn, VisitRejected, TrailerDocked, TrailerUndocked, SealExceptionRaised, TrailerDwellExceeded, YardCheckClosed, DoorWorkCompleted, TrailerDeparted,
-    TrailerSecured, TrailerSecuringReleased, InspectionCompleted, InspectionFailed)
+    TrailerSecured, TrailerSecuringReleased, InspectionCompleted, InspectionFailed, TrailerDisplacementUnresolved)
     and are mirrored on `warehouse.yard-management.analytics` under the same id; the other ten are analytics-only and go
     ONLY to the analytics topic. The key of every message is its aggregate root id (`visit_id`, `trailer_id`, `move_id`, `yard_check_id`, `inspection_id`).
 
@@ -86,9 +86,11 @@ channels:
         $ref: '#/components/messages/TrailerSecured'
       TrailerSecuringReleased:
         $ref: '#/components/messages/TrailerSecuringReleased'
+      TrailerDisplacementUnresolved:
+        $ref: '#/components/messages/TrailerDisplacementUnresolved'
   yardManagementAnalytics:
     address: warehouse.yard-management.analytics
-    description: 'This service''s analytics stream, written by the SAME outbox pass: the thirteen integration types again (same
+    description: 'This service''s analytics stream, written by the SAME outbox pass: the fourteen integration types again (same
       id, byte-identical payload, analytics dataschema) plus the ten analytics-only types. Consumed ONLY by this service''s
       own projector. A consumed message whose payload can never be applied, or that the analytics store deterministically
       rejects, is dead-lettered at once to `warehouse.yard-management.analytics.dlq` (the fleet `<topic>.dlq` convention)
@@ -118,6 +120,8 @@ channels:
         $ref: '#/components/messages/SealExceptionRaisedAnalytics'
       TrailerDwellExceededAnalytics:
         $ref: '#/components/messages/TrailerDwellExceededAnalytics'
+      TrailerDisplacementUnresolvedAnalytics:
+        $ref: '#/components/messages/TrailerDisplacementUnresolvedAnalytics'
       TrailerHeldAnalytics:
         $ref: '#/components/messages/TrailerHeldAnalytics'
       TrailerHoldReleasedAnalytics:
@@ -193,7 +197,7 @@ operations:
     channel:
       $ref: '#/channels/yardManagementEvents'
     summary: Publish the integration events of the yard.
-    description: 'Publishes the thirteen integration event types. TrailerSecured and TrailerSecuringReleased (ADR 0013) and InspectionCompleted (ADR 0015) have no consumer yet: they are the safety interlock facts and the inspection audit record of the yard. Consumers: outbound-shipping (TrailerDocked, DoorWorkCompleted, TrailerDeparted), dock-scheduling (VisitCheckedIn, TrailerDocked,
+    description: 'Publishes the fourteen integration event types. TrailerDisplacementUnresolved (ADR 0022) has no consumer yet. TrailerSecured and TrailerSecuringReleased (ADR 0013) and InspectionCompleted (ADR 0015) have no consumer yet: they are the safety interlock facts and the inspection audit record of the yard. Consumers: outbound-shipping (TrailerDocked, DoorWorkCompleted, TrailerDeparted), dock-scheduling (VisitCheckedIn, TrailerDocked,
       TrailerUndocked), inbound-receiving (VisitCheckedIn), dock-scheduling (VisitRejected), exception-management (VisitRejected,
       SealExceptionRaised, TrailerDwellExceeded, YardCheckClosed). InspectionFailed has no consumer yet: exception-management is its planned consumer (ADR 0015).'
     messages:
@@ -210,6 +214,7 @@ operations:
     - $ref: '#/channels/yardManagementEvents/messages/TrailerSecuringReleased'
     - $ref: '#/channels/yardManagementEvents/messages/InspectionCompleted'
     - $ref: '#/channels/yardManagementEvents/messages/InspectionFailed'
+    - $ref: '#/channels/yardManagementEvents/messages/TrailerDisplacementUnresolved'
   publishYardManagementAnalytics:
     action: send
     channel:
@@ -228,6 +233,7 @@ operations:
     - $ref: '#/channels/yardManagementAnalytics/messages/TrailerDepartedAnalytics'
     - $ref: '#/channels/yardManagementAnalytics/messages/SealExceptionRaisedAnalytics'
     - $ref: '#/channels/yardManagementAnalytics/messages/TrailerDwellExceededAnalytics'
+    - $ref: '#/channels/yardManagementAnalytics/messages/TrailerDisplacementUnresolvedAnalytics'
     - $ref: '#/channels/yardManagementAnalytics/messages/TrailerHeldAnalytics'
     - $ref: '#/channels/yardManagementAnalytics/messages/TrailerHoldReleasedAnalytics'
     - $ref: '#/channels/yardManagementAnalytics/messages/TrailerSecuredAnalytics'
@@ -1221,6 +1227,97 @@ components:
             dwell_minutes: 1500
             threshold_minutes: 1440
             location_code: WH1-YARD-P014
+      tags:
+      - name: trailer
+    TrailerDisplacementUnresolved:
+      name: TrailerDisplacementUnresolved
+      title: TrailerDisplacementUnresolved
+      summary: A trailer stands at a door that closed or a slot that retired and no relocation move could be requested
+        (door work in progress, still secured, or no free compatible spot), or the relocation request itself is refused.
+        Raised once per stay.
+      description: '`type` = `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved`; subject and key =
+        `trailer_id`; dataschema `urn:warehouse:yard-management:events:TrailerDisplacementUnresolved:v1`.'
+      x-no-consumer-reason: 'No consumer yet: the yard''s own exception that a closed door or a retired slot still holds a trailer
+        it could not relocate; exception-management is the candidate reader (ADR 0022).'
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          properties:
+            type:
+              const: com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved
+            dataschema:
+              const: urn:warehouse:yard-management:events:TrailerDisplacementUnresolved:v1
+            data:
+              $ref: '#/components/schemas/TrailerDisplacementUnresolvedData'
+      examples:
+      - name: TrailerDisplacementUnresolved
+        payload:
+          specversion: '1.0'
+          id: 7f3c9a52-1b8d-4e6f-9a07-000000000031
+          source: /warehouse/yard-management
+          type: com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved
+          subject: trl-8f7e6d5c-4b3a-4291-8071-6f5e4d3c2b1a
+          time: '2026-11-05T14:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:warehouse:yard-management:events:TrailerDisplacementUnresolved:v1
+          data:
+            trailer_id: trl-8f7e6d5c-4b3a-4291-8071-6f5e4d3c2b1a
+            site_id: WH1
+            visit_id: vis-1a2b3c4d
+            location_kind: DOOR
+            location_code: WH1-DOCK-D07
+            reason: DOOR_CLOSED
+            door_work: IN_PROGRESS
+            detail: door work is in progress
+            flagged_at: '2026-11-05T14:00:00Z'
+            version: 9
+      tags:
+      - name: trailer
+    TrailerDisplacementUnresolvedAnalytics:
+      name: TrailerDisplacementUnresolved
+      title: TrailerDisplacementUnresolved
+      summary: A trailer stands at a door that closed or a slot that retired and no relocation move could be requested
+        (door work in progress, still secured, or no free compatible spot), or the relocation request itself is refused.
+        Raised once per stay.
+      description: '`type` = `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved`; subject and key =
+        `trailer_id`; dataschema `urn:warehouse:yard-management:analytics:TrailerDisplacementUnresolved:v1`. Byte-identical payload to the integration
+        topic.'
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/CloudEventEnvelope'
+        - type: object
+          properties:
+            type:
+              const: com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved
+            dataschema:
+              const: urn:warehouse:yard-management:analytics:TrailerDisplacementUnresolved:v1
+            data:
+              $ref: '#/components/schemas/TrailerDisplacementUnresolvedData'
+      examples:
+      - name: TrailerDisplacementUnresolved
+        payload:
+          specversion: '1.0'
+          id: 7f3c9a52-1b8d-4e6f-9a07-000000000031
+          source: /warehouse/yard-management
+          type: com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved
+          subject: trl-8f7e6d5c-4b3a-4291-8071-6f5e4d3c2b1a
+          time: '2026-11-05T14:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:warehouse:yard-management:analytics:TrailerDisplacementUnresolved:v1
+          data:
+            trailer_id: trl-8f7e6d5c-4b3a-4291-8071-6f5e4d3c2b1a
+            site_id: WH1
+            visit_id: vis-1a2b3c4d
+            location_kind: DOOR
+            location_code: WH1-DOCK-D07
+            reason: DOOR_CLOSED
+            door_work: IN_PROGRESS
+            detail: door work is in progress
+            flagged_at: '2026-11-05T14:00:00Z'
+            version: 9
       tags:
       - name: trailer
     TrailerHeldAnalytics:
@@ -2989,6 +3086,61 @@ components:
           type:
           - string
           - 'null'
+    TrailerDisplacementUnresolvedData:
+      type: object
+      required:
+      - trailer_id
+      - site_id
+      - visit_id
+      - location_kind
+      - location_code
+      - reason
+      - door_work
+      - detail
+      - flagged_at
+      - version
+      properties:
+        trailer_id:
+          type: string
+        site_id:
+          type: string
+        visit_id:
+          type:
+          - string
+          - 'null'
+        location_kind:
+          type: string
+          enum:
+          - SPOT
+          - DOOR
+        location_code:
+          type: string
+        reason:
+          type: string
+          description: DOOR_CLOSED (a dock-scheduling closure of the door became effective) or SLOT_RETIRED (facility-layout
+            decommissioned the spot or door).
+          enum:
+          - DOOR_CLOSED
+          - SLOT_RETIRED
+        door_work:
+          description: The door work of a trailer at a door (null at a spot).
+          type:
+          - string
+          - 'null'
+          enum:
+          - WAITING
+          - IN_PROGRESS
+          - DONE
+          - null
+        detail:
+          type: string
+          description: Why no relocation was requested.
+        flagged_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
     TrailerHeldData:
       type: object
       required:
