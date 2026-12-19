@@ -448,8 +448,8 @@ make integration  # go test -tags=integration ./... -race -count=1 (needs only D
 | `cmd/a2a/main_integration_test.go` | the `cmd/a2a` wiring, driven by the SDK client through the real router, answers what the API wrote and never writes |
 | `analytics_e2e_integration_test.go` | the whole ADR 0006 path: OLTP writes, relay to Kafka (with a lost ack republished under the same id), projector into a separate analytical Postgres, reports endpoints answering from it |
 
-- **Mutation**: gremlins over `internal/domain` — `mutation-fast` on every
-  push/PR, the exhaustive `mutation` run on schedule.
+- **Mutation**: gremlins once per `internal/domain` package (`MUTATION_FAST_PKGS`)
+  — `mutation-fast` on every push/PR, the exhaustive `mutation` run on schedule.
 - **Web**: the remote has its own vitest suite (`cd web && npm test`).
 
 CI (`.github/workflows/ci.yml`) runs on every push and PR: `lint`,
