@@ -168,7 +168,7 @@ lefthook (`lefthook.yml`) runs `fmt-check`, `vet` and `lint` on pre-commit and
 | Job | Runs | When |
 |---|---|---|
 | `lint` | golangci-lint v2.14.0 | push + PR |
-| `guide-lint` | `scripts/harness/guide_lint.py`, `test_hook.py` (advisory, `continue-on-error`) | push + PR |
+| `guide-lint` | `scripts/harness/guide_lint.py`, `repo_lint.py` and the harness tests, `scripts/test_pinned_consumers.py` (blocking) | push + PR |
 | `complexity` | golangci-lint with only `gocyclo,gocognit,cyclop,funlen,nestif` + an informational gocyclo report | push + PR |
 | `test` | build, vet, then `make coverage` (`go test ./... -race` with the Makefile's coverage scope, domain + application, and the **90 %** gate) | push + PR |
 | `bdd` | `go test ./... -run TestFeatures -v` | push + PR |
@@ -184,7 +184,8 @@ lefthook (`lefthook.yml`) runs `fmt-check`, `vet` and `lint` on pre-commit and
 | `web` | in `web/`: `npm run lint`, `npx tsc -b`, `npm test`, `npm run build` (after building `warehouse-ui-kit` from its `develop`) | push + PR |
 | `arch-test` | `go test ./internal/architecture/... -v` | push + PR |
 | `trivy-scan` | builds the image, Trivy SARIF upload + blocking gate on CRITICAL/HIGH with a fix | PR only |
-| `docker-publish` | build, push to GHCR, cosign sign, SBOM attest | push to `main` |
+| `ci-gate` | one verdict over every blocking job above (`needs` lists them; a PR-only job skipped on push counts as passed); fails with one `::error::` line per red job | push + PR |
+| `docker-publish` | build, push to GHCR, cosign sign, SBOM attest; `needs: [ci-gate]` | push to `main` |
 | `release` | version tag, Helm chart package, GitHub release | push to `main` after `docker-publish` |
 
 Other workflows: `docs.yml` builds this site on PRs touching `docs/**` or
