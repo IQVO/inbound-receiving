@@ -176,9 +176,12 @@ jobs:
 
   # Fast, BLOCKING mutation subset: runs on every push/PR so a drop in test
   # quality (tests that execute but stop asserting) is caught immediately.
-  # Subset = every package under ./internal/domain (receipt, asn, appointment,
-  # shared): the domain is small enough that all of it completes in under 3
-  # minutes, so the weekly full run adds no uncovered code. Thresholds/workers/timeout come from .gremlins.yaml,
+  # Subset = every package under ./internal/domain (receipt, asn, policy,
+  # appointment, shared; the class-A aggregates receipt, asn and policy carry
+  # model-based tests, PBT.md): the domain is small enough that all of it
+  # completes in about ten minutes, so the weekly full run adds no uncovered
+  # code. ulimit -v caps a runaway mutant (an unbounded loop) so it counts
+  # KILLED instead of exhausting the runner. Thresholds/workers/timeout come from .gremlins.yaml,
   # so this job, the scheduled `mutation` job below and `make mutation` all
   # agree. The exhaustive run stays in the `mutation` job.
   # ============================================================
@@ -186,7 +189,7 @@ jobs:
   # ============================================================
   mutation-fast:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -197,9 +200,10 @@ jobs:
       - name: Mutation testing (fast subset — every domain package)
         run: |
           set -euo pipefail
-          for pkg in receipt asn appointment shared; do
+          ulimit -v 4000000
+          for pkg in receipt asn policy appointment shared; do
             echo "== gremlins unleash ./internal/domain/${pkg}"
-            gremlins unleash "./internal/domain/${pkg}"
+            gremlins unleash "./internal/domain/${pkg}" || exit 1
           done
 
   mutation:
@@ -217,7 +221,9 @@ jobs:
       - name: Install gremlins
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (domain layer)
-        run: gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
+        run: |
+          ulimit -v 4000000
+          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
       - name: Open or refresh the harness:red issue on a scheduled failure
         if: failure() && github.event_name == 'schedule'
         env:
@@ -266,7 +272,7 @@ jobs:
         run: |
           go test ./internal/domain/... -coverprofile=/tmp/cov.out -covermode=atomic
           go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30 > /tmp/gremlins.log 2>&1 || true
+          (ulimit -v 4000000; gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30) > /tmp/gremlins.log 2>&1 || true
           echo "### coverage-quality" >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/coverage-quality.py /tmp/cov.out /tmp/gremlins.log | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Open or refresh the harness:red issue on a scheduled failure

@@ -41,7 +41,7 @@ three regulation categories: **maintainability**, **architecture fitness**,
 | `arch-test` (arch-go fitness) | architecture fitness | computational | pre-push, PR | yes | seconds |
 | `mcp_authority_fitness_test.go` (agent authority + surface sensor, AS-1/AS-3) | architecture fitness | computational | pre-push, PR (`arch-test`) | yes | seconds |
 | `integration` (testcontainers) | behaviour | computational | PR | yes | minutes |
-| `mutation-fast` (gremlins, one aggregate) | maintainability | computational | PR | yes | ~1 min |
+| `mutation-fast` (gremlins, every domain package: receipt, asn, policy, appointment, shared) | maintainability | computational | PR | yes | ~10 min |
 | `mutation` (gremlins, full domain) | maintainability | computational | weekly schedule | no (advisory report) | tens of minutes |
 | `prop-fuzz` (rapid properties at 1000 checks + every `Fuzz*` for 10s) | behaviour | computational | PR | yes | ~1-3 min |
 | `fuzz-nightly` (every `Fuzz*` for 5 min) | behaviour | computational | daily schedule | no (opens the `harness:red` issue) | up to 2 h |
