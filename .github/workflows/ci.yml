@@ -4,8 +4,6 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
-  schedule:
-    - cron: "0 6 * * 1"   # weekly, Monday 6am UTC, for the mutation job only
   workflow_dispatch: {}
 
 permissions:
@@ -50,7 +48,7 @@ jobs:
       - run: python3 scripts/harness/test_hook.py
       - run: python3 scripts/harness/test_repo_lint.py
       - run: python3 scripts/harness/test_red_issue.py
-      - run: python3 scripts/test_pinned_consumers.py
+      - run: python3 scripts/harness/test_pinned_consumers.py
 
 
   # ============================================================
@@ -186,7 +184,7 @@ jobs:
   # completes in about ten minutes, so the weekly full run adds no uncovered
   # code. ulimit -v caps a runaway mutant (an unbounded loop) so it counts
   # KILLED instead of exhausting the runner. Thresholds/workers/timeout come from .gremlins.yaml,
-  # so this job, the scheduled `mutation` job below and `make mutation` all
+  # so this job, the scheduled `mutation` job (scheduled.yml) and `make mutation` all
   # agree. The exhaustive run stays in the `mutation` job.
   mutation-fast:
     runs-on: ubuntu-latest
@@ -206,86 +204,6 @@ jobs:
             echo "== gremlins unleash ./internal/domain/${pkg}"
             gremlins unleash "./internal/domain/${pkg}" || exit 1
           done
-
-  mutation:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
-    timeout-minutes: 90
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Install gremlins
-        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-      - name: Mutation testing (domain layer)
-        run: |
-          ulimit -v 4000000
-          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
-      - name: Open or refresh the harness:red issue on a scheduled failure
-        if: failure() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py mutation "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-      - name: Close the harness:red issue when the scheduled run recovers
-        if: success() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py mutation --close
-
-  # ============================================================
-  # CLASSIFICATION: CONTINUOUS DRIFT (advisory, weekly — never blocks a PR)
-  # ============================================================
-  drift:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
-    timeout-minutes: 30
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "20"
-      - name: Dead code (go tool deadcode, -test so test-only helpers don't false-positive)
-        run: |
-          go install golang.org/x/tools/cmd/deadcode@v0.35.0
-          echo "### deadcode" >> "$GITHUB_STEP_SUMMARY"
-          deadcode -test ./... | tee -a "$GITHUB_STEP_SUMMARY" || true
-      - name: Unused/stale go.mod entries (go mod tidy -diff)
-        run: |
-          echo "### go mod tidy -diff" >> "$GITHUB_STEP_SUMMARY"
-          go mod tidy -diff | tee -a "$GITHUB_STEP_SUMMARY" || true
-      - name: Unused frontend exports/files/deps (knip)
-        working-directory: web
-        run: |
-          npm ci
-          echo "### knip (web/)" >> "$GITHUB_STEP_SUMMARY"
-          npx knip@6.50.0 --no-exit-code | tee -a "$GITHUB_STEP_SUMMARY" || true
-      - name: Coverage quality — high-coverage functions with a surviving mutant
-        run: |
-          go test ./internal/domain/... -coverprofile=/tmp/cov.out -covermode=atomic
-          go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          (ulimit -v 4000000; gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30) > /tmp/gremlins.log 2>&1 || true
-          echo "### coverage-quality" >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/coverage-quality.py /tmp/cov.out /tmp/gremlins.log | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Open or refresh the harness:red issue on a scheduled failure
-        if: failure() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py drift "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-      - name: Close the harness:red issue when the scheduled run recovers
-        if: success() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py drift --close
 
   # ============================================================
   # CLASSIFICATION: LINTERS & STATIC ANALYSIS (API contracts)
@@ -533,7 +451,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRODUCER: ${{ github.repository }}
         run: |
-          python3 scripts/pinned_consumers.py
+          python3 scripts/harness/pinned_consumers.py
       - name: Install oasdiff v1.38.0 (sha256-pinned release tarball)
         if: steps.apis.outputs.openapi == 'true'
         env:
@@ -671,12 +589,12 @@ jobs:
   # ============================================================
   # CLASSIFICATION: MERGE GATE (aggregate verdict)
   # ============================================================
-  # One verdict over every job that guards a merge or a publish. `docker-publish` depends on
-  # this job alone, so a new sensor is added to `needs` here once and the publish gate follows.
+  # One verdict over every job that guards a merge or a publish. The publish jobs depend on this
+  # job alone, so a new sensor is added to `needs` here once and the publish gate follows.
   # A job that did not run by design (helm-lint, spec-breaking and trivy-scan are PR-only)
   # counts as passed; a failed or cancelled one fails the gate with a line naming it. `if:
   # always()` is what makes the gate report instead of being skipped when a sensor is red.
-  # The scheduled jobs (mutation, drift) are not part of it: they report through `harness:red`.
+  # The scheduled jobs (scheduled.yml) are not part of it: they report through `harness:red`.
   ci-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -690,17 +608,17 @@ jobs:
       - bdd
       - integration
       - mutation-fast
-      - prop-fuzz
-      - vuln
       - api-lint
-      - arch-test
+      - vuln
+      - helm-lint
       - chart-tests
       - docs-api-drift
       - web
+      - arch-test
       - pinned-contracts
-      - helm-lint
       - spec-breaking
       - trivy-scan
+      - prop-fuzz
     steps:
       - name: Every needed job passed or was skipped by design
         env:
