@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/pinned_consumers.py (stdlib unittest, no network)."""
+"""Tests for scripts/harness/pinned_consumers.py (stdlib unittest, no network)."""
 import json
 import os
 import sys
