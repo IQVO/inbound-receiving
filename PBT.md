@@ -99,6 +99,7 @@ explicit step loop was needed.
 ## Findings
 
 - `decodeJSON`, `decodeOptionalJSON` and the A2A `decodeStrict` accepted a body with a stray closing bracket (`{}}`): `dec.More()` is false before `}`/`]`. Fixed (second token must be EOF); the seeds `{}}` and `{}]` are in the fuzz targets.
+- cloudevents.Decode tolerates member order and numbers beyond float64 inside `data` (harness-template decision 0003): the SDK failed the envelope, dropped the members after `data` or cut `data` short, so a valid event was rejected as not-a-CloudEvent. `cloudevents_order_test.go` pins it.
 
 ## Observations (for the owner; behaviour unchanged)
 
