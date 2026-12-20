@@ -22,7 +22,7 @@ every push and pull request into `develop`/`main`.
 | BDD acceptance (godog) | `features/*.feature`, steps in `features_test.go` + the sibling `features_*_test.go` files (rule steps in `features_rules_test.go`) | `make bdd` (also part of `make test`) | nothing: in-memory adapters behind an `httptest` server and a stepping clock |
 | Architecture fitness | `internal/architecture/*_test.go` (including `TestRuntimeBinaryHasNoInMemoryAdapters`) | `make arch-test` (also part of `make test`) | nothing |
 | Integration (testcontainers) | files with `//go:build integration`, including `cmd/api/e2e_integration_test.go` (`TestRunOnRealPostgresAndKafka`) | `make integration` | Docker |
-| Mutation | gremlins over `internal/domain` | `make mutation` / `make mutation-full` | `gremlins` v0.6.0 |
+| Mutation | gremlins once per `internal/domain` package | `make mutation` / `make mutation-full` | `gremlins` v0.6.0 |
 | Frontend remote | `web/` (vitest + Testing Library) | `npm test` in `web/` | Node 22, sibling `warehouse-ui-kit` checkout |
 | Chart render tests | `charts/inbound-receiving/tests/render_test.sh`, `charts/inbound-receiving/tests/test_service_selectors.py` | `bash .../render_test.sh`, `python3 .../test_service_selectors.py` (CI `chart-tests`) | `helm`, PyYAML |
 
@@ -131,7 +131,8 @@ measured value is ≤ the threshold). The file records the 2026-10-08
 measurement: shared 12 mutants, asn 52, appointment 38, receipt 57, all 100 %
 efficacy and coverage, so a single surviving mutant fails the gate.
 
-- `make mutation`: gremlins on each of `./internal/domain/{receipt,asn,appointment,shared}`.
+- `make mutation` (the CI `mutation-fast` job): gremlins once per package of the Makefile's `MUTATION_FAST_PKGS`, which is every domain package: `receipt`, `asn`, `policy`, `appointment`, `shared`. `MUTATION.md` has the per-package numbers.
+- The model-based rapid tests these runs measure (`TestReceiptModelProp`, `TestAsnModelProp`, `TestReceivingPolicyModelProp`, `TestReceivingRouterModelProp`) each run random command sequences against an independent model and check every return, error, event and invariant, with a `...Coverage` twin that fails when an action never ran; `PBT.md` (section "Model-based coverage") classifies every package, following the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every property test at 1000 checks per property (only the packages that import rapid).
 - `make mutation-full`: `gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30`.
 
 ### Not present
