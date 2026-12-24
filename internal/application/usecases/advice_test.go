@@ -262,23 +262,27 @@ func TestTheDefaultSLAIs24Hours(t *testing.T) {
 
 // --- Hold ------------------------------------------------------------------
 
-func TestHoldReceiptLineDeclaresTheHoldAndRaisesNoEvent(t *testing.T) {
+func TestHoldReceiptLineDeclaresTheHoldAndRaisesReceiptLineHeld(t *testing.T) {
 	ctx := context.Background()
 	w := newAdviceWorld()
 	id := string(openWalkIn(t, w.world).ID())
 	receive(t, w.world, id, 1, 8, "Good")
-	n := len(w.outbox.msgs)
+	n, seen := len(w.outbox.msgs), len(w.enc.events)
 	hold := &usecases.HoldReceiptLine{Writer: w.writer}
-	r, err := hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 3})
+	r, err := hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 3, Reason: "SUSPECT"})
 	wantNoErr(t, err)
-	if r.Lines()[0].Held() != 3 || len(w.outbox.msgs) != n {
-		t.Fatalf("held = %d, new messages = %d", r.Lines()[0].Held(), len(w.outbox.msgs)-n)
+	if r.Lines()[0].Held() != 3 || len(w.outbox.msgs) != n+1 || w.outbox.msgs[n].EventType != "receipt.ReceiptLineHeld" {
+		t.Fatalf("held = %d, new messages = %+v", r.Lines()[0].Held(), w.outbox.msgs[n:])
+	}
+	held, ok := w.enc.events[seen].(receipt.ReceiptLineHeld)
+	if !ok || held.Quantity != 3 || held.LineNo != 1 || held.Reason != receipt.HoldSuspect || !held.At.Equal(w.clock.now) {
+		t.Fatalf("event = %+v, want 3 units of line 1, SUSPECT, at the clock's now %v", w.enc.events[seen], w.clock.now)
 	}
 	stored, _ := w.receipts.Get(ctx, receipt.ID(id))
 	if stored.Lines()[0].Held() != 3 {
 		t.Fatal("the hold must be saved")
 	}
-	// The advice carries it.
+	// The advice still carries it.
 	wantNoErr(t, w.close(t, id))
 	line := w.enc.issued()[0].Lines[0]
 	if line.Held != 3 || line.Accepted != 5 || line.Received != 8 {
@@ -299,8 +303,17 @@ func TestHoldReceiptLineRefusals(t *testing.T) {
 	wantErr(t, err, repository.ErrReceiptNotFound)
 	_, err = hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 1, ExpectedVersion: 99})
 	wantErr(t, err, usecases.ErrVersionMismatch)
-	_, err = hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 3})
+	_, err = hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 3, Reason: "QC_PENDING"})
 	wantErr(t, err, receipt.ErrHoldExceedsGood)
+	_, err = hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 1})
+	wantErr(t, err, receipt.ErrInvalidHoldReason)
+	_, err = hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 1, Reason: "DAMAGED"})
+	wantErr(t, err, receipt.ErrInvalidHoldReason)
+	for _, m := range w.outbox.msgs {
+		if m.EventType == "receipt.ReceiptLineHeld" {
+			t.Fatalf("a refused hold enqueued %+v", m)
+		}
+	}
 	wantNoErr(t, w.close(t, id))
 	_, err = hold.Handle(ctx, usecases.HoldLineCommand{ReceiptID: id, LineNo: 1, Quantity: 1})
 	wantErr(t, err, receipt.ErrReceiptClosed)

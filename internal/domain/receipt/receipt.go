@@ -344,29 +344,6 @@ func (r *Receipt) ReceiveLine(lineNo int, qty int64, condition Condition, at tim
 	return []Event{received}, nil
 }
 
-// HoldLine declares qty Good units of the line held (ADR 0023): the
-// receiving-side declaration that they are not accepted yet. It is a command,
-// never automatic, and raises no event: the hold appears on the receiving
-// advice. It does not retract the handover of the Good units already received.
-func (r *Receipt) HoldLine(lineNo int, qty int64) error {
-	if r.state != StateOpen {
-		return ErrReceiptClosed
-	}
-	if lineNo < 1 || lineNo > len(r.lines) {
-		return ErrLineNotOnAsn
-	}
-	if err := shared.ValidateQuantity(qty); err != nil {
-		return err
-	}
-	line := &r.lines[lineNo-1]
-	if line.held+qty > line.receivedGood {
-		return ErrHoldExceedsGood
-	}
-	line.held += qty
-	r.version++
-	return nil
-}
-
 // Close ends receiving and raises ReceiptClosed carrying the discrepancies.
 // A line nothing was received for is Short; closing a receipt with no unit
 // received at all is allowed.

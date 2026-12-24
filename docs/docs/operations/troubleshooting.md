@@ -51,7 +51,7 @@ see [Observability](./observability.md) for their fields.
 | `422 unknown-asn`, `unknown-appointment`, `asn-not-on-appointment`, `line-not-on-asn` | a referenced aggregate or line does not exist / is not covered | the referenced resource | fix the reference |
 | `400` validation slugs (`invalid-sku`, `invalid-quantity`, `invalid-window`, `window-in-past`, `duplicate-sku`, …) | domain value rejected | `detail` of the problem | fix the input |
 | `500 internal-error` | any unmapped error (usually the database) | api logs around the request | fix the dependency |
-| Browser call blocked by CORS | origin not in `CORS_ALLOWED_ORIGINS` (default only `http://localhost:5173`) | browser console | add the origin; in kind Kong's CORS plugin handles browsers |
+| Browser call blocked by CORS | origin not in `CORS_ALLOWED_ORIGINS` (default only `http://localhost:5173`) | browser console | add the origin; in k3s Kong's CORS plugin handles browsers |
 
 ## Kafka and the outbox
 
@@ -64,7 +64,7 @@ see [Observability](./observability.md) for their fields.
 | Every event appears on two topics | intended: `FanoutEncoder` writes an integration row and an analytics row with the same `id` | `outbox_events.topic` | none |
 | Local-copy consumer lag grows, same `partition`/`offset` in `handling failed; retrying the same message` | a transient error (usually Postgres) — the loop never skips | ERROR lines | fix the dependency; the message is retried with 200 ms → 5 s backoff |
 | A product/door event seems ignored | not a CloudEvent, malformed payload or invalid value: logged at WARN and committed past (no DLQ for these consumers) | `skipping ...` WARN lines | fix the producer; replay by resetting the group offset |
-| A consumer is silent although its topic now has events | it started before its topic existed and kafka-go does not pick the topic up later | no `product registered processed` lines; the topic exists | restart the pod (create or seed the topics before the first start). Known limit, still open (ADR 0011): `/readyz` pings the broker topic-less and the worker does not fail on a missing consumed topic, so nothing alerts on it |
+| A consumer is silent although its topic now has events | it started before its topic existed — before ADR 0028 the group joined against the missing topic and never picked it up | no `product registered processed` lines; the topic exists | nothing to do on current builds: the consumer waits for the topic before joining (ADR 0028) and picks it up once it appears, no restart needed. On a pre-0028 build, restart the pod. `/readyz` pings the broker topic-less by design (ADR 0011: topics are never required) |
 
 ## Analytics
 

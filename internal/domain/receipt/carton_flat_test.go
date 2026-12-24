@@ -78,6 +78,20 @@ func TestReceiveFlatCartonBooksTheLabelCount(t *testing.T) {
 	wantFlatEvents(t, res.Events)
 }
 
+// An accepted flat scan is a state change like every booking: it bumps the
+// receipt version by exactly one, so the persisted optimistic-concurrency
+// version moves with the ledger.
+func TestReceiveFlatCartonBumpsTheVersionByOne(t *testing.T) {
+	r := flatReceipt(t)
+	before := r.Version()
+	if _, err := r.ReceiveFlatCarton(flatScan("003456789012345670", "10001234567892", 12), flatAt); err != nil {
+		t.Fatalf("ReceiveFlatCarton: %v", err)
+	}
+	if got := r.Version(); got != before+1 {
+		t.Fatalf("version = %d after an accepted flat scan, want %d", got, before+1)
+	}
+}
+
 // wantFlatCarton pins the ledger entry an accepted flat scan creates: the
 // scanned SSCC as its identity, supplier-sourced, sealed, one content.
 func wantFlatCarton(t *testing.T, r *Receipt) {

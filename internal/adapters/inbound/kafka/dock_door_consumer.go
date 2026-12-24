@@ -41,17 +41,22 @@ type (
 // DockDoorConsumer consumes FacilityTopic under a stable consumer group and
 // keeps the dock_doors local copy (ADR 0003).
 type DockDoorConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0028).
 	Reader        Reader
 	Registered    DoorRegistrar
 	Decommissions StringEventUseCase
 	Logger        *slog.Logger
 	Retry         RetryPolicy
 
-	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0028: no group join before the topic exists
+	sleep  sleepFunc  // test hook; nil => real, ctx-cancellable sleep
 }
 
 // NewDockDoorConsumer reads FacilityTopic from brokers under groupID (from
-// DOCK_DOOR_CONSUMER_GROUP, never a literal). It does not dial.
+// DOCK_DOOR_CONSUMER_GROUP, never a literal). It does not dial or join: the
+// reader is built by Run once the topic exists (ADR 0028).
 func NewDockDoorConsumer(brokers []string, groupID string, reg DoorRegistrar, dec StringEventUseCase, logger *slog.Logger) *DockDoorConsumer {
 	return NewDockDoorConsumerForTopic(brokers, FacilityTopic, groupID, reg, dec, logger)
 }
@@ -59,17 +64,23 @@ func NewDockDoorConsumer(brokers []string, groupID string, reg DoorRegistrar, de
 // NewDockDoorConsumerForTopic is NewDockDoorConsumer on an explicit topic.
 func NewDockDoorConsumerForTopic(brokers []string, topic, groupID string, reg DoorRegistrar, dec StringEventUseCase, logger *slog.Logger) *DockDoorConsumer {
 	return &DockDoorConsumer{
-		Reader:        kafkago.NewReader(readerConfig(brokers, topic, groupID)),
+		Reader:        nil,
+		reader:        lazyReader{brokers: brokers, topic: topic, groupID: groupID},
 		Registered:    reg,
 		Decommissions: dec,
 		Logger:        defaultLogger(logger),
+		wait:          newTopicWait(brokers, topic, logger),
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails.
+// Run consumes until ctx is cancelled or the reader fails. It first waits
+// for the topic to exist (ADR 0028), then builds the reader and joins.
 func (c *DockDoorConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: func(ctx context.Context, msg kafkago.Message) error { return c.HandleMessage(ctx, msg.Value) },
 		logger: defaultLogger(c.Logger),
 		name:   "dock door consumer",
@@ -79,8 +90,8 @@ func (c *DockDoorConsumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader.
-func (c *DockDoorConsumer) Close() error { return c.Reader.Close() }
+// Close releases the reader (the injected one, or the one Run built).
+func (c *DockDoorConsumer) Close() error { return c.reader.close(c.Reader) }
 
 // HandleMessage returns nil for everything deterministic (logged) and a
 // non-nil error ONLY for a transient failure.
@@ -88,7 +99,7 @@ func (c *DockDoorConsumer) HandleMessage(ctx context.Context, value []byte) erro
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", FacilityTopic, "error", err)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", FacilityTopic, "error", sanitizeErr(err))
 		return nil
 	}
 	if e.Type() != TypeLocationSlotRegistered && e.Type() != TypeLocationSlotDecommissioned {
@@ -96,7 +107,7 @@ func (c *DockDoorConsumer) HandleMessage(ctx context.Context, value []byte) erro
 	}
 	var data locationSlotData
 	if err := e.DataAs(&data); err != nil {
-		logger.WarnContext(ctx, "skipping a malformed location slot payload", "event_id", e.ID(), "type", e.Type(), "error", err)
+		logger.WarnContext(ctx, "skipping a malformed location slot payload", "event_id", sanitizeLog(e.ID()), "type", sanitizeLog(e.Type()), "error", sanitizeErr(err))
 		return nil
 	}
 	var outcome usecases.Outcome
@@ -106,12 +117,12 @@ func (c *DockDoorConsumer) HandleMessage(ctx context.Context, value []byte) erro
 		outcome, err = c.Decommissions.Handle(ctx, e.ID(), data.LocationCode)
 	}
 	if errors.Is(err, usecases.ErrInvalidEvent) {
-		logger.WarnContext(ctx, "skipping an invalid location slot event", "event_id", e.ID(), "type", e.Type(), "location_code", data.LocationCode, "error", err)
+		logger.WarnContext(ctx, "skipping an invalid location slot event", "event_id", sanitizeLog(e.ID()), "type", sanitizeLog(e.Type()), "location_code", sanitizeLog(data.LocationCode), "error", sanitizeErr(err))
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	logger.InfoContext(ctx, "location slot event processed", "event_id", e.ID(), "type", e.Type(), "location_code", data.LocationCode, "outcome", string(outcome))
+	logger.InfoContext(ctx, "location slot event processed", "event_id", sanitizeLog(e.ID()), "type", sanitizeLog(e.Type()), "location_code", sanitizeLog(data.LocationCode), "outcome", sanitizeLog(string(outcome)))
 	return nil
 }

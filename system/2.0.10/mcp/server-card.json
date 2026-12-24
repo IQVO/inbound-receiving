@@ -1,0 +1,20 @@
+{
+  "name": "com.warehouse.wms/inbound-receiving",
+  "version": "2.0.10",
+  "title": "Inbound Receiving MCP",
+  "description": "Everything before the first stow: advance ship notices (ASN), dock-door appointments, goods receipt and discrepancy capture.",
+  "websiteUrl": "https://iqvo.github.io/inbound-receiving/",
+  "repository": {
+    "url": "https://github.com/IQVO/inbound-receiving",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/inbound-receiving",
+      "protocolVersions": [
+        "2026-07-28"
+      ]
+    }
+  ]
+}

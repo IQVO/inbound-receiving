@@ -407,10 +407,12 @@ func TestRetryPolicyAndSleep(t *testing.T) {
 func TestConstructorsUseTheGivenGroupAndTopic(t *testing.T) {
 	p := NewProductConsumer([]string{"127.0.0.1:1"}, "product-group", &failingApplier{}, nil)
 	d := NewDockDoorConsumer([]string{"127.0.0.1:1"}, "dock-group", nil, nil, nil)
+	// The readers are built lazily (ADR 0028); open them here to pin the
+	// config Run will use.
 	for _, tc := range []struct {
 		name, topic, group string
 		reader             Reader
-	}{{"product", ProductTopic, "product-group", p.Reader}, {"dock", FacilityTopic, "dock-group", d.Reader}} {
+	}{{"product", ProductTopic, "product-group", p.reader.open(nil)}, {"dock", FacilityTopic, "dock-group", d.reader.open(nil)}} {
 		r, ok := tc.reader.(*kafkago.Reader)
 		if !ok {
 			t.Fatalf("%s reader = %T", tc.name, tc.reader)

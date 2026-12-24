@@ -53,8 +53,10 @@ func (p CompanyPrefix) MaxSerial() int64 {
 	if p.IsZero() {
 		return 0
 	}
+	// The SSCC carries 16 digits of prefix and serial together: ten per
+	// digit left after the prefix.
 	limit := int64(1)
-	for i := 0; i < 16-len(p.v); i++ {
+	for range 16 - len(p.v) {
 		limit *= 10
 	}
 	return limit - 1

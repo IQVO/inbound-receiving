@@ -17,7 +17,7 @@ below give the evidence.
 | --- | --- | --- |
 | [0001](./0001-inbound-receiving-bounded-context.md) | inbound-receiving as the owner of the inbound dock workflow | Accepted (2026-10-08); `permissive` defaults superseded by 0011 |
 | [0002](./0002-aggregates-and-invariants.md) | Aggregates and invariants | Accepted (2026-10-08); the `DockAppointment` aggregate amended by 0019 |
-| [0003](./0003-local-copies-and-handover.md) | Local copies, consumed contracts and the handover to inventory-storage | Accepted (2026-10-08); `permissive` mode superseded by 0011; third local copy added by 0019 |
+| [0003](./0003-local-copies-and-handover.md) | Local copies, consumed contracts and the handover to inventory-storage | Accepted (2026-10-08); `permissive` mode superseded by 0011; third local copy added by 0019; the "Good only" handover bullet superseded by 0029 |
 | [0004](./0004-cloudevents-envelope-and-type-catalogue.md) | CloudEvents envelope and type catalogue | Accepted (2026-10-08); per-key ordering amended by 0007; the `dockappointment` types retired by 0019; their rows marked retired by 0022 |
 | [0005](./0005-mcp-server-adoption.md) | MCP server adoption (read-only, unauthenticated, additive) | Accepted (2026-10-08); in-memory fallback superseded by 0011 |
 | [0006](./0006-analytics-read-side.md) | Analytics read side: analytics stream, projector and receiving performance report over a separate analytical database | Accepted (2026-10-08) |
@@ -42,6 +42,8 @@ below give the evidence.
 | [0025](./0025-asn-timeliness-from-the-visit-arrival-copy-and-flat-soi-asn-receiving.md) | ASN timeliness from the visit-arrival copy (`AsnLateForArrival` at `OpenReceipt`, `registered_at`, the per-supplier `asn_timeliness` report block) and flat S-O-I ASN receiving by content-GTIN scan (`MissingContentGtin`) | Accepted (2026-11-11); extends 0004, 0021, 0012, 0014, 0023, 0024 |
 | [0026](./0026-receiving-tolerance-policy-bands-override-and-hard-stop.md) | Receiving tolerance policy: `ReceivingPolicy` at (owner, supplier) grain, auto-accept within band, override with reason between band and hard stop, 409 above (`ReceivingPolicyDeclared`, `OverTolerance`/`UnderTolerance`, the `tolerance` report block) | Accepted (2026-11-13); extends 0002, 0004, 0017, 0023, 0025 |
 | [0027](./0027-idempotency-replay-classes-a-retryable-refusal-is-not-stored.md) | Idempotency replay classes: every problem type is `FINAL`, `OUTCOME` or `RETRYABLE` on its catalogue entry; a `RETRYABLE` refusal is not stored and its key is released | Accepted (2026-11-19); narrows 0017 |
+| [0028](./0028-consumer-groups-wait-for-their-topics-before-joining.md) | Consumer groups wait for their consumed topics to exist before joining (topic metadata poll, no upper bound, clean cancel) | Accepted (2026-11-28); closes 0011's known limit (see [Status notes](#status-notes)) |
+| [0029](./0029-receiving-holds-are-published-as-receipt-line-held.md) | Receiving holds are published as `ReceiptLineHeld` (the Hold command takes `QC_PENDING` or `SUSPECT`; each hold is its own outbox fact) | Accepted (2026-12-12); supersedes 0003's "Good only" bullet; extends 0004, 0023 |
 
 ## Status notes
 
@@ -57,3 +59,14 @@ against `origin/develop` on 2026-11-13. Paths are under `internal/adapters/outbo
 | 0015 | PR #60 `feature/receipt-carton-discrepancies`, merged 2026-10-24. Migration `0004_receipt_carton_discrepancies.up.sql` (`receipt_carton_discrepancies`). `apis/openapi.yaml`: `getReceipt` (`GET /receipts/{receiptId}`) returns `cartonDiscrepancies` (`ReceiptCartonDiscrepancy`). |
 
 ADR 0017 (fleet REST API guideline cutover) is not covered by this note.
+
+ADR 0011's known limit — "A consumer that starts while its topic does not
+exist yet ... does not pick the topic up once it appears" — is closed by
+[ADR 0028](./0028-consumer-groups-wait-for-their-topics-before-joining.md)
+(the consumer startup path waits for its topics before the group joins).
+0011's body is immutable, so the closure is recorded here and in 0028's
+Status. Evidence: the red-first integration test
+`TestProductConsumerPicksUpTopicCreatedAfterStart`
+(`internal/adapters/inbound/kafka/topic_wait_integration_test.go`), red on
+`develop` (`not reached within 60s`), green with the wait; `/readyz` never
+waited for topics and still does not (0011's own decision, unchanged).

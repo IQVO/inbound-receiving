@@ -1,0 +1,35 @@
+# inbound-receiving 2.0.10 (v2.0.10, a7c0e39) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: inbound-receiving
+  name: Inbound Receiving
+  kind: bounded-context
+  version: 2.0.10
+  description: Inbound Receiving — ASNs, dock appointments and receipts; publishes Inbound events on warehouse.inbound-receiving.events
+  repository: https://github.com/IQVO/inbound-receiving
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: wms
+  name: WMS
+  summary: 'Warehouse Management System: what is held where, in what state, and how it gets in.'
+boundedContext:
+  id: inbound-receiving
+  name: Inbound Receiving
+  classification: Supporting
+  tier: WMS
+  purpose: 'Everything before the first stow: advance ship notices (ASN), dock-door appointments, goods
+    receipt and discrepancy capture. Hands received units to inventory-storage as events.'
+  publishes:
+  - warehouse.inbound-receiving.analytics
+  - warehouse.inbound-receiving.events
+tags:
+- asn
+- dockappointment
+- receipt
+- appointment
+- dock
+- report
+assets: system-assets.yaml
+interactions: interactions.yaml

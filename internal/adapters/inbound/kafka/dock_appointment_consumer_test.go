@@ -190,8 +190,13 @@ func TestDockAppointmentConsumerRunCommitsAfterHandling(t *testing.T) {
 
 func TestNewDockAppointmentConsumerDoesNotDial(t *testing.T) {
 	c := NewDockAppointmentConsumer([]string{"127.0.0.1:1"}, "group-from-env", DockAppointmentAppliers{}, nil)
-	if c.Reader == nil || c.Logger == nil {
+	// ADR 0028: the reader is deferred to Run (after the topic wait), so the
+	// constructor builds nothing but must still wire the join and the logger.
+	if c.reader.topic != DockSchedulingTopic || c.reader.groupID != "group-from-env" || c.Logger == nil {
 		t.Fatalf("consumer = %+v", c)
+	}
+	if r := c.reader.open(nil); r == nil {
+		t.Fatal("Run would have no reader to build")
 	}
 	_ = c.Close()
 }

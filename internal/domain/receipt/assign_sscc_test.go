@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/claudioed/inbound-receiving/internal/domain/asn"
 	"github.com/claudioed/inbound-receiving/internal/domain/shared"
@@ -93,6 +94,28 @@ func TestCompanyPrefixSerialBounds(t *testing.T) {
 		if _, err := tt.p.Build(tt.serial); (err == nil) != tt.ok {
 			t.Errorf("%s.Build(%d) error = %v, want ok=%v", tt.p, tt.serial, err, tt.ok)
 		}
+	}
+}
+
+// MaxSerial multiplies by ten once per serial digit, a loop bounded by the
+// prefix length, so it must return at once. Run it under a deadline so an
+// unbounded loop fails an assertion here and not only the runner's timeout
+// (Build calls MaxSerial too: a hang there blocks every Build test first,
+// which is why the loop itself carries no mutable counter).
+func TestCompanyPrefixMaxSerialReturnsWithinADeadline(t *testing.T) {
+	seven, err := ParseCompanyPrefix("0614141")
+	if err != nil {
+		t.Fatalf("ParseCompanyPrefix: %v", err)
+	}
+	done := make(chan int64, 1)
+	go func() { done <- seven.MaxSerial() }()
+	select {
+	case got := <-done:
+		if got != 999999999 {
+			t.Fatalf("MaxSerial = %d, want 999999999", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("MaxSerial did not return within 5s: the digit loop must be bounded by the prefix length")
 	}
 }
 

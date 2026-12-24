@@ -370,6 +370,7 @@ func TestListDocks_PermissiveAndEmpty(t *testing.T) {
 		memory.NewDockDoors(), usecases.ModePermissive))
 	res := call(t, session, "list_docks", map[string]any{})
 	got, _ := res.StructuredContent.(map[string]any)
+	got = plainJSON(got) // numbers as float64 (go-sdk 1.9)
 	if res.IsError || got["mode"] != "permissive" {
 		t.Fatalf("docks = %+v (%s)", res.StructuredContent, text(res))
 	}

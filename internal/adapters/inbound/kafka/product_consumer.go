@@ -30,16 +30,21 @@ type productRegisteredData struct {
 // StringEventUseCase port (usecases.ApplyProductRegistered): the SKU is the
 // single-string payload.
 type ProductConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0028).
 	Reader Reader
 	Apply  StringEventUseCase
 	Logger *slog.Logger
 	Retry  RetryPolicy
 
-	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0028: no group join before the topic exists
+	sleep  sleepFunc  // test hook; nil => real, ctx-cancellable sleep
 }
 
 // NewProductConsumer reads ProductTopic from brokers under groupID (from
-// PRODUCT_CONSUMER_GROUP, never a literal). It does not dial.
+// PRODUCT_CONSUMER_GROUP, never a literal). It does not dial and does not
+// join: the reader is built by Run once the topic exists (ADR 0028).
 func NewProductConsumer(brokers []string, groupID string, apply StringEventUseCase, logger *slog.Logger) *ProductConsumer {
 	return NewProductConsumerForTopic(brokers, ProductTopic, groupID, apply, logger)
 }
@@ -48,17 +53,24 @@ func NewProductConsumer(brokers []string, groupID string, apply StringEventUseCa
 // integration test can point the identical logic at a throwaway topic.
 func NewProductConsumerForTopic(brokers []string, topic, groupID string, apply StringEventUseCase, logger *slog.Logger) *ProductConsumer {
 	return &ProductConsumer{
-		Reader: kafkago.NewReader(readerConfig(brokers, topic, groupID)),
+		Reader: nil,
+		reader: lazyReader{brokers: brokers, topic: topic, groupID: groupID},
 		Apply:  apply,
 		Logger: defaultLogger(logger),
+		wait:   newTopicWait(brokers, topic, logger),
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails. A message's offset
+// Run consumes until ctx is cancelled or the reader fails. It first waits
+// for the topic to exist (ADR 0028: a group joined against a missing topic
+// never picks it up), then builds the reader and joins. A message's offset
 // is committed only after HandleMessage returned nil.
 func (c *ProductConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: func(ctx context.Context, msg kafkago.Message) error { return c.HandleMessage(ctx, msg.Value) },
 		logger: defaultLogger(c.Logger),
 		name:   "product consumer",
@@ -68,8 +80,8 @@ func (c *ProductConsumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader.
-func (c *ProductConsumer) Close() error { return c.Reader.Close() }
+// Close releases the reader (the injected one, or the one Run built).
+func (c *ProductConsumer) Close() error { return c.reader.close(c.Reader) }
 
 // HandleMessage returns nil for everything deterministic (logged) and a
 // non-nil error ONLY for a transient failure, after the unit of work rolled
@@ -78,7 +90,7 @@ func (c *ProductConsumer) HandleMessage(ctx context.Context, value []byte) error
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", ProductTopic, "error", err)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", ProductTopic, "error", sanitizeErr(err))
 		return nil
 	}
 	if e.Type() != TypeProductRegistered {
@@ -86,17 +98,17 @@ func (c *ProductConsumer) HandleMessage(ctx context.Context, value []byte) error
 	}
 	var data productRegisteredData
 	if err := e.DataAs(&data); err != nil {
-		logger.WarnContext(ctx, "skipping a malformed ProductRegistered payload", "event_id", e.ID(), "error", err)
+		logger.WarnContext(ctx, "skipping a malformed ProductRegistered payload", "event_id", sanitizeLog(e.ID()), "error", sanitizeErr(err))
 		return nil
 	}
 	outcome, err := c.Apply.Handle(ctx, e.ID(), data.SKU)
 	if errors.Is(err, usecases.ErrInvalidEvent) {
-		logger.WarnContext(ctx, "skipping an invalid ProductRegistered", "event_id", e.ID(), "sku", data.SKU, "error", err)
+		logger.WarnContext(ctx, "skipping an invalid ProductRegistered", "event_id", sanitizeLog(e.ID()), "sku", sanitizeLog(data.SKU), "error", sanitizeErr(err))
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	logger.InfoContext(ctx, "product registered processed", "event_id", e.ID(), "sku", data.SKU, "outcome", string(outcome))
+	logger.InfoContext(ctx, "product registered processed", "event_id", sanitizeLog(e.ID()), "sku", sanitizeLog(data.SKU), "outcome", sanitizeLog(string(outcome)))
 	return nil
 }
