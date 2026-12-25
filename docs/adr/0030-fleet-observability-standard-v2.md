@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-25). Builds on [ADR 0009](./0009-trace-context-through-the-outbox-and-runtime-telemetry-and-packaging-fixes.md).
+Accepted (2026-12-25). Builds on [ADR 0009](./0009-trace-context-crosses-the-outbox.md).
 
 ## Context
 
