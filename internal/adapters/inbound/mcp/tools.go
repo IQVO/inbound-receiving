@@ -90,7 +90,7 @@ type noInput struct{}
 func (d Deps) getAsn(ctx context.Context, in asnNumberInput) (asnView, error) {
 	a, err := d.GetAsn.Handle(ctx, in.AsnNumber)
 	if err != nil {
-		return asnView{}, mapError(err)
+		return asnView{}, mapError(ctx, err)
 	}
 	return toAsn(a), nil
 }
@@ -98,7 +98,7 @@ func (d Deps) getAsn(ctx context.Context, in asnNumberInput) (asnView, error) {
 func (d Deps) listAsns(ctx context.Context, in listAsnsInput) (asnPageView, error) {
 	page, err := d.ListAsns.Handle(ctx, usecases.ListAsnsQuery{Limit: in.Limit, Cursor: in.Cursor, State: in.State})
 	if err != nil {
-		return asnPageView{}, mapError(err)
+		return asnPageView{}, mapError(ctx, err)
 	}
 	out := asnPageView{Items: make([]asnView, 0, len(page.Items)), NextCursor: page.NextCursor}
 	for _, a := range page.Items {
@@ -110,7 +110,7 @@ func (d Deps) listAsns(ctx context.Context, in listAsnsInput) (asnPageView, erro
 func (d Deps) getAppointment(ctx context.Context, in appointmentIDInput) (appointmentView, error) {
 	a, err := d.GetAppointment.Handle(ctx, in.AppointmentID)
 	if err != nil {
-		return appointmentView{}, mapError(err)
+		return appointmentView{}, mapError(ctx, err)
 	}
 	return toAppointment(a), nil
 }
@@ -118,17 +118,17 @@ func (d Deps) getAppointment(ctx context.Context, in appointmentIDInput) (appoin
 func (d Deps) listAppointments(ctx context.Context, in listAppointmentsInput) (appointmentPageView, error) {
 	from, err := optionalInstant("from", in.From)
 	if err != nil {
-		return appointmentPageView{}, mapError(err)
+		return appointmentPageView{}, mapError(ctx, err)
 	}
 	to, err := optionalInstant("to", in.To)
 	if err != nil {
-		return appointmentPageView{}, mapError(err)
+		return appointmentPageView{}, mapError(ctx, err)
 	}
 	page, err := d.ListAppointments.Handle(ctx, usecases.ListAppointmentsQuery{
 		Limit: in.Limit, Cursor: in.Cursor, Door: in.Door, State: in.State, From: from, To: to,
 	})
 	if err != nil {
-		return appointmentPageView{}, mapError(err)
+		return appointmentPageView{}, mapError(ctx, err)
 	}
 	out := appointmentPageView{Items: make([]appointmentView, 0, len(page.Items)), NextCursor: page.NextCursor}
 	for _, a := range page.Items {
@@ -140,7 +140,7 @@ func (d Deps) listAppointments(ctx context.Context, in listAppointmentsInput) (a
 func (d Deps) getReceipt(ctx context.Context, in receiptIDInput) (receiptView, error) {
 	r, err := d.GetReceipt.Handle(ctx, in.ReceiptID)
 	if err != nil {
-		return receiptView{}, mapError(err)
+		return receiptView{}, mapError(ctx, err)
 	}
 	return toReceipt(r), nil
 }
@@ -150,7 +150,7 @@ func (d Deps) listReceipts(ctx context.Context, in listReceiptsInput) (receiptPa
 		Limit: in.Limit, Cursor: in.Cursor, AsnNumber: in.AsnNumber, State: in.State,
 	})
 	if err != nil {
-		return receiptPageView{}, mapError(err)
+		return receiptPageView{}, mapError(ctx, err)
 	}
 	out := receiptPageView{Items: make([]receiptView, 0, len(page.Items)), NextCursor: page.NextCursor}
 	for _, r := range page.Items {
@@ -166,7 +166,7 @@ func (d Deps) listDocks(ctx context.Context, _ noInput) (dockListView, error) {
 	for {
 		list, err := d.ListDocks.Handle(ctx, usecases.ListDocksQuery{Limit: usecases.MaxListLimit, Cursor: cursor})
 		if err != nil {
-			return dockListView{}, mapError(err)
+			return dockListView{}, mapError(ctx, err)
 		}
 		out.Mode = string(list.Mode)
 		for _, door := range list.Items {

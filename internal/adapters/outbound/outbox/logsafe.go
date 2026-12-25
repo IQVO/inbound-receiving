@@ -2,6 +2,8 @@ package outbox
 
 import (
 	"strings"
+
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 )
 
 // Event-derived values (CloudEvent ids, types, subjects, payload fields, decode
@@ -13,10 +15,10 @@ func sanitizeLog(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "")
 }
 
-// sanitizeErr is sanitizeLog for an error's text ("" for a nil error).
+// sanitizeErr is the value-free, sanitised text of an error ("" for nil).
 func sanitizeErr(err error) string {
 	if err == nil {
 		return ""
 	}
-	return sanitizeLog(err.Error())
+	return sanitizeLog(errdesc.Of(err))
 }

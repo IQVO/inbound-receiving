@@ -12,6 +12,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/claudioed/inbound-receiving/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/inbound-receiving/internal/adapters/kafka/producespan"
 	"github.com/claudioed/inbound-receiving/internal/analytics/report"
 )
 
@@ -175,7 +176,8 @@ func (c *AnalyticsConsumer) Close() error {
 func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Message) error {
 	evt, err := cloudevents.Decode(msg.Value)
 	if err != nil {
-		c.skipped(ctx, msg, err)
+		markFailed(ctx, reasonNotCloudEvent)
+		c.skipped(ctx, msg)
 		return nil
 	}
 	kind, known := analyticsKinds[evt.Type()]
@@ -203,7 +205,7 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Messa
 // pass).
 func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	var d analyticsData
-	if err := evt.DataAs(&d); err != nil {
+	if err := decodeData(evt, &d); err != nil {
 		return report.Event{}, fmt.Errorf("decode %s data: %w", kind, err)
 	}
 	e := report.Event{Kind: kind, EventID: evt.ID(), At: evt.Time().UTC(), AsnNumber: d.AsnNumber}
@@ -269,11 +271,11 @@ func (c *AnalyticsConsumer) now() time.Time {
 }
 
 // skipped logs a skipped non-CloudEvents message, sampled.
-func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, cause error) {
+func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message) {
 	c.skipsOnce.Do(func() { c.skips = &skipSampler{every: skipWarnEvery, now: c.now} })
 	if emit, suppressed := c.skips.allow(); emit {
 		defaultLogger(c.Logger).WarnContext(ctx, "analytics: skipping message that is not a CloudEvents 1.0 event (further skips are counted, not logged, until the next interval)",
-			"error", sanitizeErr(cause), "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "suppressed_since_last_warning", suppressed)
+			"error", reasonNotCloudEvent, "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "suppressed_since_last_warning", suppressed)
 	}
 }
 
@@ -282,12 +284,34 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 // is returned (transient: the loop retries the message) so a poison message
 // is never lost.
 func (c *AnalyticsConsumer) deadLetter(ctx context.Context, msg kafkago.Message, cause error) error {
+	// The full cause goes to x-dlq-error only: validation and PostgreSQL texts
+	// quote the event.
+	reason := deadLetterReason(cause)
+	markFailed(ctx, reason)
 	defaultLogger(c.Logger).ErrorContext(ctx, "analytics: dead-lettering a message that can never be projected",
-		"error", sanitizeErr(cause), "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
-	if err := writeDLQ(ctx, c.DLQ, deadLetterMessage(msg, cause, c.now())); err != nil {
+		"error", reason, "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
+	dead := deadLetterMessage(msg, cause, c.now())
+	headers, end := producespan.Start(ctx, tracerName, c.DLQTopic, dead.Headers)
+	dead.Headers = headers
+	err := writeDLQ(ctx, c.DLQ, dead)
+	end(err)
+	if err != nil {
 		return fmt.Errorf("analytics: publish to dead-letter topic %s: %w", c.DLQTopic, err)
 	}
 	return nil
+}
+
+// deadLetterReason is the value-free text of a dead-letter cause.
+func deadLetterReason(cause error) string {
+	var decode *decodeError
+	switch {
+	case errors.As(cause, &decode):
+		return decode.reason
+	case errors.Is(cause, report.ErrRejected):
+		return "the analytics store rejected the event"
+	default:
+		return reasonInvalidEvent
+	}
 }
 
 // skipSampler lets the first call through, then at most one per interval,

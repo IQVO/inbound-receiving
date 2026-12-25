@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/application/idempotency"
 	"github.com/claudioed/inbound-receiving/internal/application/ports"
 )
@@ -93,7 +94,7 @@ func serveIdempotent(w http.ResponseWriter, r *http.Request, store ports.Idempot
 		}
 	})
 	if err != nil {
-		slog.ErrorContext(r.Context(), "idempotency store failed", "error", logReplacer.Replace(err.Error()), "method", logReplacer.Replace(r.Method), "path", sanitizeLog(r.URL.Path))
+		slog.ErrorContext(r.Context(), "idempotency store failed", "error", sanitizeLog(errdesc.Of(err)), "method", logReplacer.Replace(r.Method), "path", sanitizeLog(r.URL.Path))
 		writeError(w, r, err)
 		return
 	}

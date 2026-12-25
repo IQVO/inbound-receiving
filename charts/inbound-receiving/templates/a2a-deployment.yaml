@@ -78,6 +78,8 @@ spec:
             {{- if .Values.otel.enabled }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.otel.endpoint | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ printf "%s-a2a" (.Values.otel.serviceName | default "inbound-receiving") | quote }}
             {{- end }}
             - name: DATABASE_URL
               valueFrom:

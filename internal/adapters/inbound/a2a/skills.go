@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/application/repository"
 	"github.com/claudioed/inbound-receiving/internal/application/usecases"
 	"github.com/claudioed/inbound-receiving/internal/domain/asn"
@@ -74,16 +75,24 @@ type dockScheduleArgs struct {
 func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, problem := parseSkillRequest(ec)
 	if problem != nil {
+		_, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill unknown")
+		span.SetStatus(codes.Error, problem.Title)
+		span.End()
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
+	// The skill id is client-chosen: only an advertised one reaches the span.
+	skill := "unknown"
+	if req.Skill == skillAsnReceivingStatus || req.Skill == skillDockSchedule {
+		skill = req.Skill
+	}
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+skill)
 	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
+	span.SetAttributes(attribute.String("a2a.skill", skill))
 
 	dto, problem := run(ctx, deps, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: dto}, dto.Summary())
@@ -184,11 +193,11 @@ func (d Deps) asnReceivingStatus(ctx context.Context, rawArgs json.RawMessage) (
 	}
 	a, err := d.GetAsn.Handle(ctx, args.AsnNumber)
 	if err != nil {
-		return asnReceivingStatusDTO{}, "", problemFromUseCase(err, args.AsnNumber)
+		return asnReceivingStatusDTO{}, "", problemFromUseCase(ctx, err, args.AsnNumber)
 	}
 	page, err := d.ListReceipts.Handle(ctx, usecases.ListReceiptsQuery{AsnNumber: string(a.Number()), Limit: asnReceiptsLimit})
 	if err != nil {
-		return asnReceivingStatusDTO{}, "", problemFromUseCase(err, args.AsnNumber)
+		return asnReceivingStatusDTO{}, "", problemFromUseCase(ctx, err, args.AsnNumber)
 	}
 	out := asnReceivingStatusDTO{Asn: toAsnDTO(a), Receipts: make([]receiptDTO, 0, len(page.Items)), MoreReceipts: page.NextCursor != ""}
 	for _, r := range page.Items {
@@ -214,17 +223,17 @@ func (d Deps) dockSchedule(ctx context.Context, rawArgs json.RawMessage) (dockSc
 	}
 	from, err := optionalInstant("from", args.From)
 	if err != nil {
-		return dockScheduleDTO{}, "", problemFromUseCase(err, "")
+		return dockScheduleDTO{}, "", problemFromUseCase(ctx, err, "")
 	}
 	to, err := optionalInstant("to", args.To)
 	if err != nil {
-		return dockScheduleDTO{}, "", problemFromUseCase(err, "")
+		return dockScheduleDTO{}, "", problemFromUseCase(ctx, err, "")
 	}
 	page, err := d.ListAppointments.Handle(ctx, usecases.ListAppointmentsQuery{
 		Limit: limit, Door: args.Door, State: args.State, From: from, To: to,
 	})
 	if err != nil {
-		return dockScheduleDTO{}, "", problemFromUseCase(err, "")
+		return dockScheduleDTO{}, "", problemFromUseCase(ctx, err, "")
 	}
 	out := dockScheduleDTO{Appointments: make([]appointmentDTO, 0, len(page.Items)), Truncated: page.NextCursor != ""}
 	for _, a := range page.Items {
@@ -258,7 +267,7 @@ func optionalInstant(name, raw string) (time.Time, error) {
 // rejections are EXPECTED business outcomes and are answered as RFC 7807-shaped
 // problems; anything unrecognised is still answered as a problem, so the
 // calling agent always receives a structured, machine-readable result.
-func problemFromUseCase(err error, asnNumber string) *problem {
+func problemFromUseCase(ctx context.Context, err error, asnNumber string) *problem {
 	switch {
 	case errors.Is(err, usecases.ErrInvalidListQuery):
 		return &problem{Type: problemTypeBase + "/invalid-query", Title: "Invalid query parameter", Detail: err.Error(), Status: 400}
@@ -267,7 +276,7 @@ func problemFromUseCase(err error, asnNumber string) *problem {
 	case errors.Is(err, repository.ErrAsnNotFound):
 		return &problem{Type: problemTypeBase + "/asn-not-found", Title: "ASN not found", Detail: fmt.Sprintf("no ASN exists with asnNumber %q", asnNumber), Status: 404}
 	default:
-		slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+		slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(errdesc.Of(err)))
 		return &problem{Type: problemTypeBase + "/internal-error", Title: "Internal server error", Detail: "the skill failed; see server logs (trace id in the response metadata)", Status: 500}
 	}
 }

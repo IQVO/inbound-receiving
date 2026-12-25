@@ -53,6 +53,8 @@ spec:
             {{- if .Values.otel.enabled }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.otel.endpoint | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ printf "%s-reports" (.Values.otel.serviceName | default "inbound-receiving") | quote }}
             {{- end }}
             # The reports binary reads ANALYTICS_DATABASE_URL; it is fed the
             # READER DSN so even a bug cannot mutate the read model.

@@ -31,13 +31,15 @@ type eventSpec[T any] struct {
 func applyEvent[T any](ctx context.Context, logger *slog.Logger, id string, spec eventSpec[T], decode func(*T) error, handle func(context.Context, string, T) (usecases.Outcome, error)) error {
 	var data T
 	if err := decode(&data); err != nil {
+		markFailed(ctx, sanitizeErr(err))
 		logger.WarnContext(ctx, "skipping a malformed "+spec.kind+" payload", "event_id", sanitizeLog(id), "error", sanitizeErr(err))
 		return nil
 	}
 	attrs := append([]any{"event_id", id}, spec.attrs(data)...)
 	outcome, err := handle(ctx, id, data)
 	if errors.Is(err, usecases.ErrInvalidEvent) {
-		logger.WarnContext(ctx, "skipping an invalid "+spec.kind, sanitizeArgs(append(attrs, "error", err))...)
+		markFailed(ctx, reasonInvalidEvent)
+		logger.WarnContext(ctx, "skipping an invalid "+spec.kind, sanitizeArgs(append(attrs, "error", reasonInvalidEvent))...)
 		return nil
 	}
 	if err != nil {
