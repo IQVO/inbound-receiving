@@ -41,6 +41,7 @@ import (
 	inboundmcp "github.com/claudioed/inbound-receiving/internal/adapters/inbound/mcp"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/postgres"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/application/ports"
 	"github.com/claudioed/inbound-receiving/internal/application/usecases"
 	"github.com/claudioed/inbound-receiving/internal/bootretry"
@@ -51,7 +52,7 @@ const shutdownTimeout = 10 * time.Second
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("mcp server exited with error", "error", err)
+		slog.Error("mcp server exited with error", "error", errdesc.Of(err))
 		os.Exit(1)
 	}
 }
@@ -77,7 +78,7 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := otelShutdown(shutdownCtx); err != nil {
-			logger.Error("telemetry shutdown failed", "error", err)
+			logger.Error("telemetry shutdown failed", "error", errdesc.Of(err))
 		}
 	}()
 

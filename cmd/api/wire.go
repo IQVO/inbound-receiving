@@ -16,6 +16,7 @@ import (
 	outboxrelay "github.com/claudioed/inbound-receiving/internal/adapters/outbound/outbox"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/postgres"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/application/ports"
 	"github.com/claudioed/inbound-receiving/internal/application/usecases"
 	"github.com/claudioed/inbound-receiving/internal/bootretry"
@@ -189,7 +190,7 @@ func buildAdapters(ctx context.Context, databaseURL string, logger *slog.Logger)
 	}
 	// Run un-instrumented rather than not at all if the instruments cannot be registered.
 	if m, err := telemetry.NewAdviceMetrics(); err != nil {
-		logger.Warn("advice metrics are not registered; the advice KPI counters are off", "error", err)
+		logger.Warn("advice metrics are not registered; the advice KPI counters are off", "error", errdesc.Of(err))
 	} else {
 		ad.adviceMetrics = m
 	}
