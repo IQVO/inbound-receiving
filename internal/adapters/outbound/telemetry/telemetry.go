@@ -122,6 +122,10 @@ func Setup(ctx context.Context, serviceName, serviceVersion, otlpEndpoint string
 // come from semconv constants rather than hand-typed strings so they track
 // the spec version this module is built against.
 func newResource(serviceName, serviceVersion string) (*resource.Resource, error) {
+	// The chart names each component; serviceName is the binary's default.
+	if v := os.Getenv("OTEL_SERVICE_NAME"); v != "" {
+		serviceName = v
+	}
 	return resource.Merge(
 		resource.Default(),
 		resource.NewWithAttributes(

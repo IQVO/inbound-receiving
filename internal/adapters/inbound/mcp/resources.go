@@ -37,7 +37,7 @@ func (d Deps) registerResources(server *mcp.Server) {
 		}
 		r, err := d.GetReceipt.Handle(ctx, receiptID)
 		if err != nil {
-			return nil, mapError(err)
+			return nil, mapError(ctx, err)
 		}
 		body, err := json.Marshal(toReceipt(r))
 		if err != nil {

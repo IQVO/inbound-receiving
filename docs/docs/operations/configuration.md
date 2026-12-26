@@ -60,6 +60,7 @@ the chart and warehouse-infra set them, but their only legal value is `kafka`.
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | no | Comma-separated list of browser origins allowed by the CORS middleware (methods `GET`, `POST`; headers `Accept`, `Content-Type`, `Idempotency-Key`, `If-Match`; exposed `ETag`, `Location`). The default is the console shell's Vite dev port; add `http://localhost:5193` to call the API from the standalone `web/` remote. | `internal/adapters/inbound/http/server.go` |
 | `SHUTDOWN_DRAIN_DELAY` | `5s` | no | Time between flipping `/readyz` to 503 on SIGTERM and closing the listener. `0` disables the wait; negative or unparsable values log a warning and use `5s`. | `cmd/api/main.go` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC collector endpoint (insecure) for traces and metrics. A missing collector never blocks boot; telemetry is dropped. | `cmd/api/main.go`, `internal/adapters/outbound/telemetry/telemetry.go` |
+| `OTEL_SERVICE_NAME` | the binary's own name | no | Overrides `service.name`; the chart sets it per component from `otel.serviceName`. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `SERVICE_VERSION` | `dev` | no | `service.version` resource attribute on every span and metric. | `cmd/api/main.go` |
 | `ENVIRONMENT` | `local` | no | `deployment.environment.name` resource attribute. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `LOG_LEVEL` | `info` | no | `debug`, `info`, `warn`/`warning` or `error` (case-insensitive; anything else = `info`). Logs are JSON on stdout. | `cmd/api/main.go` |
@@ -104,6 +105,7 @@ mandatory here too.
 | `MIGRATIONS_DATABASE_URL` | value of `DATABASE_URL` | no | Direct DSN for the boot migrations only (same PgBouncer reason as `cmd/api`). | `cmd/mcp/main.go` |
 | `DOCK_DOOR_MODE` | `kafka` | no | Only selects the mode the `list_docks` tool reports (always `kafka`), so it matches `cmd/api`. No consumer runs here. `permissive`, `off` and unknown values are boot errors. | `cmd/mcp/main.go` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC collector endpoint. | `cmd/mcp/main.go` |
+| `OTEL_SERVICE_NAME` | the binary's own name | no | Overrides `service.name`; the chart sets it per component from `otel.serviceName`. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `SERVICE_VERSION` | `dev` | no | `service.version` resource attribute (service name `inbound-receiving-mcp`). | `cmd/mcp/main.go` |
 | `ENVIRONMENT` | `local` | no | `deployment.environment.name` resource attribute. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `LOG_LEVEL` | `info` | no | `debug`, `info`, `warn`/`warning`, `error`. | `cmd/mcp/main.go` |
@@ -124,6 +126,7 @@ telemetry, any connection and the listener.
 | `DATABASE_URL` | unset | **yes** | OLTP Postgres DSN, the same database as `cmd/api`. Missing = boot error (`DATABASE_URL is required`); there is no in-memory mode. The embedded migrations run first. | `cmd/a2a/main.go` |
 | `MIGRATIONS_DATABASE_URL` | value of `DATABASE_URL` | no | Direct DSN for the boot migrations only (same PgBouncer reason as `cmd/api`). | `cmd/a2a/main.go` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC collector endpoint. | `cmd/a2a/main.go` |
+| `OTEL_SERVICE_NAME` | the binary's own name | no | Overrides `service.name`; the chart sets it per component from `otel.serviceName`. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `SERVICE_VERSION` | `dev` | no | `service.version` resource attribute (service name `inbound-receiving-a2a`) and the Agent Card version. | `cmd/a2a/main.go` |
 | `ENVIRONMENT` | `local` | no | `deployment.environment.name` resource attribute. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `LOG_LEVEL` | `info` | no | `debug`, `info`, `warn`/`warning`, `error`. | `cmd/a2a/main.go` |
@@ -146,6 +149,7 @@ propagator; it opens no spans of its own and serves no `/metrics`.
 | `ADMIN_ADDR` | `:8091` | no | Admin listener serving only `GET /healthz` (liveness) and `GET /readyz` (200 only while the analytical database answers a ping and a Kafka broker answers a metadata request; 503 `{"status":"not_ready","failing":[...]}` otherwise). | `cmd/inbound-projector/main.go` |
 | `LOG_LEVEL` | `info` | no | `debug`, `info`, `warn`/`warning`, `error`. | `cmd/inbound-projector/main.go` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC collector endpoint. A missing collector never blocks boot. | `cmd/inbound-projector/main.go` |
+| `OTEL_SERVICE_NAME` | the binary's own name | no | Overrides `service.name`; the chart sets it per component from `otel.serviceName`. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `SERVICE_VERSION` | `dev` | no | `service.version` resource attribute (service name `inbound-receiving-projector`). | `cmd/inbound-projector/main.go` |
 | `ENVIRONMENT` | `local` | no | `deployment.environment.name` resource attribute. | `internal/adapters/outbound/telemetry/telemetry.go` |
 
@@ -158,6 +162,7 @@ The reports binary is read-only: it never opens the OLTP database or Kafka.
 | `ANALYTICS_DATABASE_URL` | unset | **yes** | Analytical Postgres DSN, ideally a read-only role. The pool also forces `default_transaction_read_only = on`, `MaxConns = 5` and `statement_timeout = 15s`. No migrations run here. Missing = boot error. The chart feeds it from the analytics Secret key `ANALYTICS_READER_DATABASE_URL` (falls back to the projector URL). | `cmd/inbound-reports/main.go`, `internal/adapters/outbound/analyticsstore/pool.go` |
 | `HTTP_ADDR` | `:8092` | no | Listen address for `GET /healthz`, `GET /reports/receiving-performance` and `GET /reports/freshness`. | `cmd/inbound-reports/main.go` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC collector endpoint. | `cmd/inbound-reports/main.go` |
+| `OTEL_SERVICE_NAME` | the binary's own name | no | Overrides `service.name`; the chart sets it per component from `otel.serviceName`. | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `SERVICE_VERSION` | `dev` | no | `service.version` resource attribute (service name `inbound-receiving-reports`). | `cmd/inbound-reports/main.go` |
 | `ENVIRONMENT` | `local` | no | `deployment.environment.name` resource attribute. The chart's reports Deployment sets it from `environment` (gap fix D21). | `internal/adapters/outbound/telemetry/telemetry.go` |
 | `LOG_LEVEL` | `info` | no | `debug`, `info`, `warn`/`warning`, `error`. | `cmd/inbound-reports/main.go` |
@@ -181,11 +186,11 @@ The chart `charts/inbound-receiving` renders these variables per Deployment:
 
 | Deployment template | Variables set |
 |---|---|
-| `deployment.yaml` (`cmd/api`; the chart refuses to render without `database.url`/`database.existingSecret`, `kafka.brokers`, both consumer groups, and with any mode or publisher other than `kafka`) | `HTTP_ADDR`, `LOG_LEVEL`, `EVENT_PUBLISHER`, `OUTBOX_RELAY_INTERVAL`, `OUTBOX_MAX_ATTEMPTS`, the housekeeping knobs (through the ConfigMap only), `PRODUCT_MODE`, `PRODUCT_CONSUMER_GROUP`, `DOCK_DOOR_MODE`, `DOCK_DOOR_CONSUMER_GROUP`, `CARTON_MAX_GROSS_WEIGHT_G`, `CARTON_MAX_LONGEST_SIDE_MM`, `SHUTDOWN_DRAIN_DELAY`, `CORS_ALLOWED_ORIGINS`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `DATABASE_URL`, `MIGRATIONS_DATABASE_URL`, `KAFKA_BROKERS` |
-| `mcp-deployment.yaml` | `MCP_ADDR`, `LOG_LEVEL`, `DOCK_DOOR_MODE`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `DATABASE_URL`, `MIGRATIONS_DATABASE_URL` |
-| `a2a-deployment.yaml` | `A2A_ADDR`, `A2A_AGENT_URL`, `LOG_LEVEL`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `DATABASE_URL`, `MIGRATIONS_DATABASE_URL` |
-| `projector-deployment.yaml` | `ADMIN_ADDR`, `KAFKA_BROKERS`, `ANALYTICS_CONSUMER_GROUP`, `LOG_LEVEL`, `HOUSEKEEPING_INTERVAL`, `PROCESSED_EVENTS_RETENTION`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `ANALYTICS_DATABASE_URL` |
-| `reports-deployment.yaml` | `HTTP_ADDR`, `LOG_LEVEL`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `ANALYTICS_DATABASE_URL` |
+| `deployment.yaml` (`cmd/api`; the chart refuses to render without `database.url`/`database.existingSecret`, `kafka.brokers`, both consumer groups, and with any mode or publisher other than `kafka`) | `HTTP_ADDR`, `LOG_LEVEL`, `EVENT_PUBLISHER`, `OUTBOX_RELAY_INTERVAL`, `OUTBOX_MAX_ATTEMPTS`, the housekeeping knobs (through the ConfigMap only), `PRODUCT_MODE`, `PRODUCT_CONSUMER_GROUP`, `DOCK_DOOR_MODE`, `DOCK_DOOR_CONSUMER_GROUP`, `CARTON_MAX_GROSS_WEIGHT_G`, `CARTON_MAX_LONGEST_SIDE_MM`, `SHUTDOWN_DRAIN_DELAY`, `CORS_ALLOWED_ORIGINS`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `DATABASE_URL`, `MIGRATIONS_DATABASE_URL`, `KAFKA_BROKERS` |
+| `mcp-deployment.yaml` | `MCP_ADDR`, `LOG_LEVEL`, `DOCK_DOOR_MODE`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `DATABASE_URL`, `MIGRATIONS_DATABASE_URL` |
+| `a2a-deployment.yaml` | `A2A_ADDR`, `A2A_AGENT_URL`, `LOG_LEVEL`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `DATABASE_URL`, `MIGRATIONS_DATABASE_URL` |
+| `projector-deployment.yaml` | `ADMIN_ADDR`, `KAFKA_BROKERS`, `ANALYTICS_CONSUMER_GROUP`, `LOG_LEVEL`, `HOUSEKEEPING_INTERVAL`, `PROCESSED_EVENTS_RETENTION`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `ANALYTICS_DATABASE_URL` |
+| `reports-deployment.yaml` | `HTTP_ADDR`, `LOG_LEVEL`, `ENVIRONMENT`, `SERVICE_VERSION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `ANALYTICS_DATABASE_URL` |
 
 The chart ConfigMap (`templates/configmap.yaml`, named `<release>`) holds the
 non-secret `cmd/api` variables (`HTTP_ADDR`, `LOG_LEVEL`, `EVENT_PUBLISHER`,

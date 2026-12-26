@@ -22,7 +22,11 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 
+	"github.com/claudioed/inbound-receiving/internal/adapters/kafka/consumespan"
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/application/usecases"
 )
 
@@ -35,6 +39,8 @@ import (
 type StringEventUseCase interface {
 	Handle(ctx context.Context, eventID, code string) (usecases.Outcome, error)
 }
+
+const tracerName = "github.com/claudioed/inbound-receiving/internal/adapters/inbound/kafka"
 
 // Reader is the subset of *kafkago.Reader a consumer needs, so unit tests
 // never need a broker. FetchMessage/CommitMessages (not ReadMessage, which
@@ -136,13 +142,28 @@ func (l *consumeLoop) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := l.retryUntilOK(ctx, policy, sleep, "handling", msg, func() error { return l.handle(ctx, msg) }); err != nil {
+		// One span per handling attempt, so a failure is exported while
+		// the message is still being retried. msgCtx carries the last one.
+		msgCtx := ctx
+		if err := l.retryUntilOK(ctx, policy, sleep, "handling", msg, func() (context.Context, error) {
+			var err error
+			msgCtx, err = consumespan.Process(ctx, tracerName, msg, true, func(spanCtx context.Context) error {
+				return l.handle(spanCtx, msg)
+			})
+			return msgCtx, err
+		}); err != nil {
 			return err
 		}
 		// A failed commit is retried too: the work is already durable, and a
 		// redelivery after a crash is skipped by the processed-event claim.
-		if err := l.retryUntilOK(ctx, policy, sleep, "offset commit", msg, func() error {
-			return l.reader.CommitMessages(ctx, msg)
+		if err := l.retryUntilOK(ctx, policy, sleep, "offset commit", msg, func() (context.Context, error) {
+			err := l.reader.CommitMessages(ctx, msg)
+			if err != nil && ctx.Err() == nil {
+				_, span := otel.Tracer(tracerName).Start(msgCtx, "kafka.commit "+msg.Topic)
+				span.SetStatus(codes.Error, errdesc.Of(err))
+				span.End()
+			}
+			return msgCtx, err
 		}); err != nil {
 			return err
 		}
@@ -153,17 +174,17 @@ func (l *consumeLoop) run(ctx context.Context) error {
 // exponential backoff between attempts, and gives up only when ctx is
 // cancelled. It never skips: a message that keeps failing transiently blocks
 // its partition (logged at ERROR every attempt) rather than being dropped.
-func (l *consumeLoop) retryUntilOK(ctx context.Context, p RetryPolicy, sleep sleepFunc, what string, msg kafkago.Message, op func() error) error {
+func (l *consumeLoop) retryUntilOK(ctx context.Context, p RetryPolicy, sleep sleepFunc, what string, msg kafkago.Message, op func() (context.Context, error)) error {
 	delay := p.Initial
 	for attempt := 1; ; attempt++ {
-		err := op()
+		logCtx, err := op()
 		if err == nil {
 			return nil
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		l.logger.ErrorContext(ctx, l.name+" "+what+" failed; retrying the same message",
+		l.logger.ErrorContext(logCtx, l.name+" "+what+" failed; retrying the same message",
 			"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset, "attempt", attempt, "retry_in", delay)
 		if err := sleep(ctx, delay); err != nil {
 			return err

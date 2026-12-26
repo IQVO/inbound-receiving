@@ -108,13 +108,14 @@ func (c *VisitArrivalConsumer) HandleMessage(ctx context.Context, value []byte) 
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", YardManagementTopic, "error", sanitizeErr(err))
+		markFailed(ctx, reasonNotCloudEvent)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", YardManagementTopic, "error", reasonNotCloudEvent)
 		return nil
 	}
 	if e.Type() != TypeVisitCheckedIn {
 		return nil
 	}
-	return applyEvent(ctx, logger, e.ID(), visitCheckedInSpec, func(d *visitCheckedInData) error { return e.DataAs(d) }, c.apply)
+	return applyEvent(ctx, logger, e.ID(), visitCheckedInSpec, func(d *visitCheckedInData) error { return decodeData(e, d) }, c.apply)
 }
 
 // A walk-in visit (no appointment) is Ignored by design, so that outcome logs

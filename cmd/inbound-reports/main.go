@@ -29,6 +29,7 @@ import (
 	inboundhttp "github.com/claudioed/inbound-receiving/internal/adapters/inbound/http"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/bootretry"
 )
 
@@ -38,7 +39,7 @@ var errMissingAnalyticsURL = errors.New("ANALYTICS_DATABASE_URL is required: the
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("inbound-reports exited with error", "error", err)
+		slog.Error("inbound-reports exited with error", "error", errdesc.Of(err))
 		os.Exit(1)
 	}
 }
@@ -63,7 +64,7 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := otelShutdown(shutdownCtx); err != nil {
-			logger.Error("telemetry shutdown failed", "error", err)
+			logger.Error("telemetry shutdown failed", "error", errdesc.Of(err))
 		}
 	}()
 
@@ -118,7 +119,7 @@ func newLogger(level string) *slog.Logger {
 	default:
 		lvl = slog.LevelInfo
 	}
-	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl}))
+	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
 }
 
 func getenv(key, fallback string) string {

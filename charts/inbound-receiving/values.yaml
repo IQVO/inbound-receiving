@@ -247,6 +247,9 @@ kafka:
 otel:
   enabled: true
   endpoint: "otel-collector.observability.svc.cluster.local:4317"
+  # OTEL_SERVICE_NAME of the api; the other components append -mcp, -a2a,
+  # -projector and -reports.
+  serviceName: "inbound-receiving"
 
 # Extra env vars appended to the api container as a raw list. It may not set
 # an EVENT_PUBLISHER other than "kafka" nor any *_MODE variable (the chart

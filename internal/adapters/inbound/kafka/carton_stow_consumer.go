@@ -101,13 +101,14 @@ func (c *CartonStowConsumer) HandleMessage(ctx context.Context, value []byte) er
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", InventoryTopic, "error", sanitizeErr(err))
+		markFailed(ctx, reasonNotCloudEvent)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", InventoryTopic, "error", reasonNotCloudEvent)
 		return nil
 	}
 	if e.Type() != TypeContainerStowed {
 		return nil
 	}
-	return applyEvent(ctx, logger, e.ID(), containerStowedSpec, func(d *containerStowedData) error { return e.DataAs(d) }, c.apply)
+	return applyEvent(ctx, logger, e.ID(), containerStowedSpec, func(d *containerStowedData) error { return decodeData(e, d) }, c.apply)
 }
 
 // Ignored is the normal outcome of a container moved to another bin, so it

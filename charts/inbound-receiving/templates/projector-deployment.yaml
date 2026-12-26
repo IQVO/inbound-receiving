@@ -69,6 +69,8 @@ spec:
             {{- if .Values.otel.enabled }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.otel.endpoint | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ printf "%s-projector" (.Values.otel.serviceName | default "inbound-receiving") | quote }}
             {{- end }}
             - name: ANALYTICS_DATABASE_URL
               valueFrom:

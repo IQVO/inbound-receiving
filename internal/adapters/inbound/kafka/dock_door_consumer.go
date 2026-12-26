@@ -99,14 +99,16 @@ func (c *DockDoorConsumer) HandleMessage(ctx context.Context, value []byte) erro
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", FacilityTopic, "error", sanitizeErr(err))
+		markFailed(ctx, reasonNotCloudEvent)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", FacilityTopic, "error", reasonNotCloudEvent)
 		return nil
 	}
 	if e.Type() != TypeLocationSlotRegistered && e.Type() != TypeLocationSlotDecommissioned {
 		return nil
 	}
 	var data locationSlotData
-	if err := e.DataAs(&data); err != nil {
+	if err := decodeData(e, &data); err != nil {
+		markFailed(ctx, sanitizeErr(err))
 		logger.WarnContext(ctx, "skipping a malformed location slot payload", "event_id", sanitizeLog(e.ID()), "type", sanitizeLog(e.Type()), "error", sanitizeErr(err))
 		return nil
 	}
@@ -117,7 +119,8 @@ func (c *DockDoorConsumer) HandleMessage(ctx context.Context, value []byte) erro
 		outcome, err = c.Decommissions.Handle(ctx, e.ID(), data.LocationCode)
 	}
 	if errors.Is(err, usecases.ErrInvalidEvent) {
-		logger.WarnContext(ctx, "skipping an invalid location slot event", "event_id", sanitizeLog(e.ID()), "type", sanitizeLog(e.Type()), "location_code", sanitizeLog(data.LocationCode), "error", sanitizeErr(err))
+		markFailed(ctx, reasonInvalidEvent)
+		logger.WarnContext(ctx, "skipping an invalid location slot event", "event_id", sanitizeLog(e.ID()), "type", sanitizeLog(e.Type()), "location_code", sanitizeLog(data.LocationCode), "error", reasonInvalidEvent)
 		return nil
 	}
 	if err != nil {
