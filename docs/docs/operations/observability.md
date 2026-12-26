@@ -75,20 +75,26 @@ gateway's metrics for 4xx/5xx rates. The instrumentation scope also carries
 
 ## Traces
 
-| Binary | Span source | Span name |
-|---|---|---|
-| `cmd/api` | `otelchi.Middleware("inbound-receiving", WithChiRoutes)` | the chi route pattern, e.g. `/asns`, `/asns/{asnNumber}/cancellations`, `/receipts/{receiptId}/lines`, `/readyz` |
-| `cmd/mcp` | `otelchi.Middleware("inbound-receiving-mcp")` | the mount pattern (`/mcp/*` or `/*`), one span per Streamable HTTP request; individual tool calls do not get their own span |
-| `cmd/inbound-reports` | `otelchi.Middleware("inbound-receiving-reports")` | `/reports/receiving-performance`, `/reports/freshness`, `/healthz` |
+HTTP server spans come from the shared `internal/adapters/httpobs` chain on all
+HTTP binaries (named by route pattern; `/healthz` and `/readyz` excluded).
 
-There are no manual spans (`tracer.Start`) anywhere in `cmd/` or `internal/`,
-and no database or Kafka client instrumentation: the outbox relay, the
-consumers and the projector produce no spans.
+| Span | Source |
+|---|---|
+| `query ...`, `pool.acquire` | otelpgx on every pgxpool (statement text only; errors reduced to SQLSTATE) |
+| `kafka.publish <topic>` | outbox relay and dead-letter publishes |
+| `kafka.consume <topic>` | every consumer, one per handling attempt |
+| `kafka.commit <topic>` | only a failed offset commit |
+| `mcp.tool <name>` | every `tools/call` |
+| `a2a.skill <id>` | every skill call |
+
+Client-chosen tool and skill names that are not advertised are `unknown`. The
+chart sets `OTEL_SERVICE_NAME` per component.
 
 ## Logs
 
 All four binaries log JSON to stdout via `log/slog` (`LOG_LEVEL`, default
-`info`). Log lines are not correlated with trace ids. Fields worth indexing:
+`info`). Lines written under a span carry `trace_id` and `span_id`. `error` fields never
+quote payload or row values. Fields worth indexing:
 
 | Message | Level | Fields | Binary |
 |---|---|---|---|

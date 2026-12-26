@@ -7,8 +7,11 @@ import (
 
 	segmentio "github.com/segmentio/kafka-go"
 
+	"github.com/claudioed/inbound-receiving/internal/adapters/kafka/producespan"
 	"github.com/claudioed/inbound-receiving/internal/application/outbox"
 )
+
+const tracerName = "github.com/claudioed/inbound-receiving/internal/adapters/outbound/kafka"
 
 // syncWriterBatchTimeout is the relay writer's BatchTimeout. kafka-go's
 // default (1s) caps a relay sending one row per call at ~1 event/s; 10ms
@@ -59,6 +62,13 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...outbox.Message) error {
 		return nil
 	}
 	out := make([]segmentio.Message, len(msgs))
+	ends := make([]func(error), 0, len(msgs))
+	var err error
+	defer func() {
+		for _, end := range ends {
+			end(err)
+		}
+	}()
 	for i, m := range msgs {
 		if m.Topic == "" {
 			return fmt.Errorf("kafka relay sink: message %d (%s) has no topic", i, m.EventType)
@@ -67,9 +77,17 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...outbox.Message) error {
 		for j, h := range m.Headers {
 			headers[j] = segmentio.Header{Key: h.Key, Value: []byte(h.Value)}
 		}
+		// The stored trace context parents the producer span; a row without
+		// one relays with exactly its stored headers.
+		parent, traced := producespan.Parent(ctx, headers)
+		sent, end := producespan.Start(parent, tracerName, m.Topic, headers)
+		ends = append(ends, end)
+		if traced {
+			headers = sent
+		}
 		out[i] = segmentio.Message{Topic: m.Topic, Key: m.Key, Value: m.Value, Headers: headers}
 	}
-	if err := s.writer.WriteMessages(ctx, out...); err != nil {
+	if err = s.writer.WriteMessages(ctx, out...); err != nil {
 		return fmt.Errorf("kafka relay sink: write %d message(s): %w", len(out), err)
 	}
 	return nil

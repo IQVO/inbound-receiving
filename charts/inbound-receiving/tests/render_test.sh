@@ -125,6 +125,7 @@ for template in deployment.yaml mcp-deployment.yaml a2a-deployment.yaml projecto
   grep -A1 'name: ENVIRONMENT' <<<"$rendered" | grep -q 'value: "staging"' || fail "$template does not set ENVIRONMENT from .Values.environment"
   grep -q 'name: SERVICE_VERSION' <<<"$rendered" || fail "$template does not set SERVICE_VERSION"
   grep -q 'name: OTEL_EXPORTER_OTLP_ENDPOINT' <<<"$rendered" || fail "$template does not set OTEL_EXPORTER_OTLP_ENDPOINT with otel.enabled"
+  grep -q 'name: OTEL_SERVICE_NAME' <<<"$rendered" || fail "$template does not set OTEL_SERVICE_NAME with otel.enabled"
 done
 
 # --- ADR 0011: the mandatory configuration is rendered from values -----------------

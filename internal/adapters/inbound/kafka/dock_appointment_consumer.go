@@ -165,18 +165,19 @@ func (c *DockAppointmentConsumer) HandleMessage(ctx context.Context, value []byt
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", DockSchedulingTopic, "error", sanitizeErr(err))
+		markFailed(ctx, reasonNotCloudEvent)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", DockSchedulingTopic, "error", reasonNotCloudEvent)
 		return nil
 	}
 	switch e.Type() {
 	case TypeDockAppointmentBooked:
-		return applyEvent(ctx, logger, e.ID(), bookedSpec, func(d *dockAppointmentBookedData) error { return e.DataAs(d) }, c.applyBooked)
+		return applyEvent(ctx, logger, e.ID(), bookedSpec, func(d *dockAppointmentBookedData) error { return decodeData(e, d) }, c.applyBooked)
 	case TypeDockAppointmentCancelled:
-		return applyEvent(ctx, logger, e.ID(), cancelledSpec, func(d *dockAppointmentCancelledData) error { return e.DataAs(d) }, c.applyCancelled)
+		return applyEvent(ctx, logger, e.ID(), cancelledSpec, func(d *dockAppointmentCancelledData) error { return decodeData(e, d) }, c.applyCancelled)
 	case TypeDockAppointmentRescheduled:
-		return applyEvent(ctx, logger, e.ID(), rescheduledSpec, func(d *dockAppointmentRescheduledData) error { return e.DataAs(d) }, c.applyRescheduled)
+		return applyEvent(ctx, logger, e.ID(), rescheduledSpec, func(d *dockAppointmentRescheduledData) error { return decodeData(e, d) }, c.applyRescheduled)
 	case TypeDockAppointmentDoorReassigned:
-		return applyEvent(ctx, logger, e.ID(), doorReassignedSpec, func(d *dockAppointmentDoorReassignedData) error { return e.DataAs(d) }, c.applyDoorReassigned)
+		return applyEvent(ctx, logger, e.ID(), doorReassignedSpec, func(d *dockAppointmentDoorReassignedData) error { return decodeData(e, d) }, c.applyDoorReassigned)
 	default:
 		return nil
 	}

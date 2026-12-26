@@ -119,14 +119,15 @@ func (c *PackagingConsumer) HandleMessage(ctx context.Context, value []byte) err
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", ProductTopic, "error", sanitizeErr(err))
+		markFailed(ctx, reasonNotCloudEvent)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", ProductTopic, "error", reasonNotCloudEvent)
 		return nil
 	}
 	switch e.Type() {
 	case TypePackLevelDeclared:
-		return c.declared(ctx, logger, e.ID(), func(d *packLevelDeclaredData) error { return e.DataAs(d) })
+		return c.declared(ctx, logger, e.ID(), func(d *packLevelDeclaredData) error { return decodeData(e, d) })
 	case TypePackLevelRetired:
-		return c.retired(ctx, logger, e.ID(), func(d *packLevelRetiredData) error { return e.DataAs(d) })
+		return c.retired(ctx, logger, e.ID(), func(d *packLevelRetiredData) error { return decodeData(e, d) })
 	default:
 		return nil
 	}

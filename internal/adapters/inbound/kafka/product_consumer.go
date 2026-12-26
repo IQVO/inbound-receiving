@@ -90,20 +90,23 @@ func (c *ProductConsumer) HandleMessage(ctx context.Context, value []byte) error
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", ProductTopic, "error", sanitizeErr(err))
+		markFailed(ctx, reasonNotCloudEvent)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "topic", ProductTopic, "error", reasonNotCloudEvent)
 		return nil
 	}
 	if e.Type() != TypeProductRegistered {
 		return nil
 	}
 	var data productRegisteredData
-	if err := e.DataAs(&data); err != nil {
+	if err := decodeData(e, &data); err != nil {
+		markFailed(ctx, sanitizeErr(err))
 		logger.WarnContext(ctx, "skipping a malformed ProductRegistered payload", "event_id", sanitizeLog(e.ID()), "error", sanitizeErr(err))
 		return nil
 	}
 	outcome, err := c.Apply.Handle(ctx, e.ID(), data.SKU)
 	if errors.Is(err, usecases.ErrInvalidEvent) {
-		logger.WarnContext(ctx, "skipping an invalid ProductRegistered", "event_id", sanitizeLog(e.ID()), "sku", sanitizeLog(data.SKU), "error", sanitizeErr(err))
+		markFailed(ctx, reasonInvalidEvent)
+		logger.WarnContext(ctx, "skipping an invalid ProductRegistered", "event_id", sanitizeLog(e.ID()), "sku", sanitizeLog(data.SKU), "error", reasonInvalidEvent)
 		return nil
 	}
 	if err != nil {
