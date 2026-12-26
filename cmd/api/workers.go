@@ -10,6 +10,7 @@ import (
 	inboundkafka "github.com/claudioed/inbound-receiving/internal/adapters/inbound/kafka"
 	outboundkafka "github.com/claudioed/inbound-receiving/internal/adapters/outbound/kafka"
 	outboxrelay "github.com/claudioed/inbound-receiving/internal/adapters/outbound/outbox"
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/application/usecases"
 )
 
@@ -33,7 +34,7 @@ func startWorker(logger *slog.Logger, name string, run func(ctx context.Context)
 	go func() {
 		defer close(w.done)
 		if err := run(ctx); !errors.Is(err, context.Canceled) {
-			logger.Error(name+" stopped", "error", err)
+			logger.Error(name+" stopped", "error", errdesc.Of(err))
 		}
 	}()
 	return w
@@ -93,7 +94,7 @@ func startOutboxRelay(store outboxrelay.Store, brokers []string, logger *slog.Lo
 	sink := outboundkafka.NewRelaySink(brokers)
 	closeSink := func() {
 		if err := sink.Close(); err != nil {
-			logger.Error("kafka relay sink close failed", "error", err)
+			logger.Error("kafka relay sink close failed", "error", errdesc.Of(err))
 		}
 	}
 	interval := parseRelayInterval(os.Getenv("OUTBOX_RELAY_INTERVAL"), logger)

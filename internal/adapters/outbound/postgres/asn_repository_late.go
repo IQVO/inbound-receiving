@@ -43,7 +43,7 @@ func scanSsccs(rows pgx.Rows) ([]gs1.SSCC, error) {
 		}
 		s, err := gs1.ParseSSCC(raw)
 		if err != nil {
-			return nil, fmt.Errorf("stored sscc %q: %w", raw, err)
+			return nil, fmt.Errorf("stored sscc is invalid: %w", err)
 		}
 		out = append(out, s)
 	}

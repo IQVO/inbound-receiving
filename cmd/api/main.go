@@ -53,6 +53,7 @@ import (
 	inboundhttp "github.com/claudioed/inbound-receiving/internal/adapters/inbound/http"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/postgres"
 	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/inbound-receiving/internal/application/errdesc"
 	"github.com/claudioed/inbound-receiving/internal/housekeeping"
 )
 
@@ -70,7 +71,7 @@ const DefaultShutdownDrainDelay = 5 * time.Second
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Of(err))
 		os.Exit(1)
 	}
 }
@@ -264,7 +265,7 @@ func setupTelemetry(logger *slog.Logger) (func(), error) {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := otelShutdown(shutdownCtx); err != nil {
-			logger.Error("telemetry shutdown failed", "error", err)
+			logger.Error("telemetry shutdown failed", "error", errdesc.Of(err))
 		}
 	}, nil
 }
