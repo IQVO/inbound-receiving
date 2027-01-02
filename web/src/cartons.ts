@@ -122,6 +122,24 @@ export const DISCREPANCY_GUIDE: Record<CartonDiscrepancyKind, DiscrepancyGuide> 
     action: "Recount the SKU. If the count stands, the shortage or surplus goes to problem-solve with the supplier.",
     blocking: true,
   },
+  ExpiryMissing: {
+    title: "Expiry date missing",
+    what: "This product is date-controlled and no expiry date was read or typed. Nothing was booked.",
+    action: "Find the date on the label or the goods and receive again with it. If there is none, set the goods aside for problem-solve.",
+    blocking: true,
+  },
+  ShortShelfLife: {
+    title: "Too little shelf life left",
+    what: "The goods have less life left than this product needs at receipt. Nothing was booked.",
+    action: "Check the date. Send the goods back, or have them accepted with a shelf-life reason code if that was agreed.",
+    blocking: true,
+  },
+  Expired: {
+    title: "Goods are past their date",
+    what: "The date on these goods has passed. Nothing was booked, and no reason code can accept them as good stock.",
+    action: "Check the date was read correctly. If it was, refuse the goods or count them as damaged.",
+    blocking: true,
+  },
 };
 
 /** Splits "SKU-1:20" into its SKU and quantity in eaches; null when it is not that shape. */
