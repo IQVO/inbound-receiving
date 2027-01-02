@@ -123,6 +123,12 @@ var problemCatalogue = []struct {
 	// quantities, the variance and the band it was judged against.
 	{receipt.ErrToleranceOverrideRequired, conflict("tolerance-override-required", "The variance is beyond the tolerance band: an override reason code is required", replayRetryable)},
 	{receipt.ErrToleranceBlocked, conflict("tolerance-blocked", "The variance is at or beyond the tolerance hard stop: no override can pass and the receipt stays open", replayRetryable)},
+	// ADR 0031: the goods' dates. The refusals are retryable: the rule can change.
+	{receipt.ErrInvalidGoodsDates, bad("invalid-goods-dates", "Lot or date is invalid", replayFinal)},
+	{receipt.ErrInvalidShelfLifeReason, bad("invalid-shelf-life-override-reason", "Shelf-life override reason is not a declared code", replayFinal)},
+	{receipt.ErrExpiryMissing, unprocessable("expiry-missing", "The product is date-controlled and no date was given", replayRetryable)},
+	{receipt.ErrExpired, unprocessable("goods-expired", "The goods are past their date", replayRetryable)},
+	{receipt.ErrShortShelfLife, unprocessable("short-shelf-life", "Less than the minimum shelf life is left", replayRetryable)},
 	// ADR 0024: no company prefix is configured (a licensed asset, no default), or its serials are used up.
 	{receipt.ErrCompanyPrefixNotConfigured, conflict("sscc-prefix-not-configured", "No GS1 company prefix is configured for receiver-assigned SSCCs", replayRetryable)},
 	{repository.ErrSsccSerialsExhausted, conflict("sscc-serial-exhausted", "Every SSCC serial of the company prefix has been used", replayRetryable)},

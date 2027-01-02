@@ -105,6 +105,9 @@ func buildLines(states []LineState) ([]Line, error) {
 		if s.Held < 0 || s.Held > s.ReceivedGood {
 			return nil, ErrInvalidHeld
 		}
+		if !validDated(s.Dated, s.ReceivedGood) {
+			return nil, ErrInvalidReceived
+		}
 		if _, dup := seen[sku]; dup {
 			return nil, asn.ErrDuplicateSKU
 		}
@@ -116,6 +119,7 @@ func buildLines(states []LineState) ([]Line, error) {
 			receivedGood:    s.ReceivedGood,
 			receivedDamaged: s.ReceivedDamaged,
 			held:            s.Held,
+			dated:           append([]DatedQuantity(nil), s.Dated...),
 		})
 	}
 	return lines, nil

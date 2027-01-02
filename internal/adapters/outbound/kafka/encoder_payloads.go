@@ -79,6 +79,16 @@ type lineReceivedData struct {
 	PackGTIN   string `json:"pack_gtin,omitempty"`
 	Cases      int64  `json:"cases,omitempty"`
 	SSCC       string `json:"sscc,omitempty"`
+	goodsDatesData
+	ShelfLifeOverrideReason string `json:"shelf_life_override_reason,omitempty"`
+}
+
+// goodsDatesData is the lot and dates of received or held goods (ADR 0031).
+type goodsDatesData struct {
+	Lot            string `json:"lot,omitempty"`
+	Expiry         string `json:"expiry,omitempty"`
+	BestBefore     string `json:"best_before,omitempty"`
+	ProductionDate string `json:"production_date,omitempty"`
 }
 
 // lineHeldData is the payload of ReceiptLineHeld (ADR 0029).
@@ -91,6 +101,7 @@ type lineHeldData struct {
 	Reason    string `json:"reason"`
 	OwnerRef  string `json:"owner_ref,omitempty"`
 	HeldAt    string `json:"held_at"`
+	goodsDatesData
 }
 
 type cartonContentData struct {

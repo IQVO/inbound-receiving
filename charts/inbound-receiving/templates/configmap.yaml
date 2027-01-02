@@ -24,6 +24,7 @@ data:
   CARTON_STOW_CONSUMER_GROUP: {{ .Values.config.cartonStowConsumerGroup | quote }}
   CARTON_MAX_GROSS_WEIGHT_G: {{ .Values.config.cartonMaxGrossWeightG | int64 | quote }}
   CARTON_MAX_LONGEST_SIDE_MM: {{ .Values.config.cartonMaxLongestSideMm | int64 | quote }}
+  RECEIVING_SITE_TIMEZONE: {{ .Values.config.receivingSiteTimezone | quote }}
   {{- /* ADR 0024: both are optional and rendered only when set. */}}
   {{- with .Values.config.receivingSiteGlns }}
   RECEIVING_SITE_GLNS: {{ . | quote }}

@@ -61,6 +61,13 @@ type packagingView interface {
 	ports.PackagingStore
 }
 
+// shelfLifeCopy is read by the receiving use cases and written by the
+// packaging consumer.
+type shelfLifeCopy interface {
+	ports.ShelfLifeDirectory
+	ports.ShelfLifeStore
+}
+
 // adapters is the set of outbound adapters the composition root wires.
 type adapters struct {
 	asns         ports.AsnRepository
@@ -88,6 +95,9 @@ type adapters struct {
 	companyPrefix receipt.CompanyPrefix
 	// sweeper is the housekeeping job (ADR 0010).
 	sweeper *postgres.Sweeper
+	// shelfLife is the shelf-life copy and siteLocation RECEIVING_SITE_TIMEZONE (ADR 0031).
+	shelfLife    shelfLifeCopy
+	siteLocation *time.Location
 	// pool is the Postgres pool (the readiness check pings it).
 	pool *pgxpool.Pool
 }
@@ -101,7 +111,7 @@ type ssccSerialStore interface {
 
 // withLabelSettings applies the validated label settings of the environment.
 func (a adapters) withLabelSettings(cfg config) adapters {
-	a.siteGLNs, a.companyPrefix = cfg.siteGLNs, cfg.companyPrefix
+	a.siteGLNs, a.companyPrefix, a.siteLocation = cfg.siteGLNs, cfg.companyPrefix, cfg.siteLocation
 	return a
 }
 
@@ -115,6 +125,7 @@ func (a adapters) writer() usecases.Writer {
 		Policies: a.policies, Advice: a.advice, AdviceSLA: sla,
 		Outbox: a.outbox, Encoder: outboundkafka.NewFanoutEncoder(), UoW: a.uow,
 		Clock: clock.System{}, IDs: idgen.UUID{},
+		ShelfLife: a.shelfLife, SiteLocation: a.siteLocation,
 	}
 }
 
@@ -186,7 +197,7 @@ func buildAdapters(ctx context.Context, databaseURL string, logger *slog.Logger)
 		policies: postgres.NewPolicyRepo(pool), advice: postgres.NewAdviceRepo(pool), adviceSLA: adviceSLA(os.Getenv, logger),
 		skus: postgres.NewKnownSkus(pool), doors: postgres.NewDockDoors(pool), packaging: postgres.NewPackagingView(pool),
 		idempotency: postgres.NewIdempotencyStore(pool), uow: postgres.NewUnitOfWork(pool), pool: pool,
-		ssccSerials: postgres.NewSsccSerials(pool),
+		ssccSerials: postgres.NewSsccSerials(pool), shelfLife: postgres.NewShelfLifeRules(pool),
 	}
 	// Run un-instrumented rather than not at all if the instruments cannot be registered.
 	if m, err := telemetry.NewAdviceMetrics(); err != nil {

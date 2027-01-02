@@ -77,6 +77,8 @@ func (s *Server) handleReceiveLine(w http.ResponseWriter, r *http.Request) {
 	}
 	x, err := s.ReceiveLine.Handle(r.Context(), usecases.ReceiveLineCommand{
 		ReceiptID: id, LineNo: req.LineNo, Quantity: req.Quantity, Condition: req.Condition, ExpectedVersion: version,
+		Lot: req.Lot, Expiry: req.Expiry, BestBefore: req.BestBefore, ProductionDate: req.ProductionDate,
+		ShelfLifeOverrideReason: req.ShelfLifeOverrideReason,
 	})
 	if err != nil {
 		writeError(w, r, err)
@@ -150,7 +152,8 @@ func (s *Server) handleReceiveScan(w http.ResponseWriter, r *http.Request) {
 	out, err := s.ReceiveScan.Handle(r.Context(), usecases.ReceiveScanCommand{
 		ReceiptID: id, Scan: req.Scan, Kind: req.Kind, ID: req.ID, Qty: req.Qty, ExpectedKind: req.ExpectedKind,
 		Condition: req.Condition, Lot: req.Lot, Expiry: req.Expiry, CountedContents: req.counted(), ExpectedVersion: version,
-		OverrideReason: req.OverrideReason,
+		OverrideReason: req.OverrideReason, BestBefore: req.BestBefore, ProductionDate: req.ProductionDate,
+		ShelfLifeOverrideReason: req.ShelfLifeOverrideReason,
 	})
 	if err != nil {
 		writeError(w, r, err)
@@ -185,6 +188,7 @@ func (s *Server) handleAssignSscc(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.AssignSscc.Handle(r.Context(), usecases.AssignSsccCommand{
 		ReceiptID: id, GTIN: req.GTIN, Condition: req.Condition, Lot: req.Lot, Expiry: req.Expiry, ExpectedVersion: version,
+		BestBefore: req.BestBefore, ProductionDate: req.ProductionDate, ShelfLifeOverrideReason: req.ShelfLifeOverrideReason,
 	})
 	if err != nil {
 		writeError(w, r, err)

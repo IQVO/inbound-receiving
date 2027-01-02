@@ -27,6 +27,10 @@ func TestCodingTable(t *testing.T) {
 		KindWrongDestination:  {W13: "", CBV: "mismatch_instance"},
 		// ADR 0025: the flat-ASN scan kind, unmapped.
 		KindMissingContentGtin: {W13: "", CBV: "non_conformant"},
+		// ADR 0031: the date refusals, unmapped.
+		KindExpiryMissing:  {W13: "", CBV: "non_conformant"},
+		KindShortShelfLife: {W13: "", CBV: "non_conformant"},
+		KindExpired:        {W13: "", CBV: "non_conformant"},
 		// ADR 0026: the tolerance kinds keep the quantity codes of the
 		// variance they report.
 		KindOverTolerance:  {W13: "03", CBV: "mismatch_quantity"},
@@ -41,15 +45,15 @@ func TestCodingTable(t *testing.T) {
 			t.Errorf("%s: Mapped() = %v, want %v", kind, got.Mapped(), coding.W13 != "")
 		}
 	}
-	if len(want) != 19 {
-		t.Fatalf("the table under test has %d rows, ADR 0023 has 14, ADR 0024 adds 2, ADR 0025 one and ADR 0026 two", len(want))
+	if len(want) != 22 {
+		t.Fatalf("the table under test has %d rows, ADR 0023 has 14, ADR 0024 adds 2, ADR 0025 one, ADR 0026 two and ADR 0031 three", len(want))
 	}
 }
 
 func TestEveryKindIsCoded(t *testing.T) {
 	kinds := AllKinds()
-	if len(kinds) != 19 {
-		t.Fatalf("AllKinds() = %d kinds, want 19: %v", len(kinds), kinds)
+	if len(kinds) != 22 {
+		t.Fatalf("AllKinds() = %d kinds, want 22: %v", len(kinds), kinds)
 	}
 	seen := map[Kind]bool{}
 	for _, k := range kinds {
@@ -97,14 +101,14 @@ func TestUnknownKindHasNoCoding(t *testing.T) {
 	}
 }
 
-func TestTheTwelveCartonKinds(t *testing.T) {
+func TestTheCartonKinds(t *testing.T) {
 	want := []Kind{
 		KindUnexpectedCarton, KindMissingCarton, KindDuplicateSscc, KindUnknownGtin, KindCaseQtyMismatch,
 		KindMixedCaseDeclaredAsCasePack, KindUnlabelledCarton, KindCartonOverLimit, KindMixedCartonContentMismatch,
-		KindLabelNonCompliant, KindWrongDestination, KindMissingContentGtin,
+		KindLabelNonCompliant, KindWrongDestination, KindMissingContentGtin, KindExpiryMissing, KindShortShelfLife, KindExpired,
 	}
-	if len(cartonKinds) != 12 {
-		t.Fatalf("%d carton kinds, ADR 0024 said 11 and ADR 0025 adds one", len(cartonKinds))
+	if len(cartonKinds) != 15 {
+		t.Fatalf("%d carton kinds, want 15 (ADR 0031 adds three)", len(cartonKinds))
 	}
 	for _, k := range want {
 		if !cartonKinds[k] {

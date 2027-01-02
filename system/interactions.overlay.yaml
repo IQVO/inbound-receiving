@@ -655,11 +655,12 @@ subscriptions:
           - com.warehouse.wms.product-master.product.ProductRegistered
           - com.warehouse.wms.product-master.product.ProductPackLevelDeclared
           - com.warehouse.wms.product-master.product.ProductPackLevelRetired
+          - com.warehouse.wms.product-master.product.ProductShelfLifeDeclared
     business:
       capability: receiving.product-reference
       process: product-local-copy
-      useCases: [ApplyProductRegistered, ApplyPackLevelDeclared, ApplyPackLevelRetired]
-      purpose: Keep the local copies of the registered SKUs (known_skus, checked when an ASN is registered) and of the packaging view (pack levels and GTINs used by scan receiving) current; no event is raised.
+      useCases: [ApplyProductRegistered, ApplyPackLevelDeclared, ApplyPackLevelRetired, ApplyShelfLifeDeclared]
+      purpose: Keep the local copies of the registered SKUs (known_skus, checked when an ASN is registered) of the packaging view (pack levels and GTINs used by scan receiving) and of the shelf-life rules (dates checked at the dock) current; no event is raised.
 
   - id: consume-facility-layout-consume-dock-door-events
     operation:

@@ -19,7 +19,14 @@ func parseScanKind(value string) (ScanKind, error) {
 
 // parseScan turns the command into a scanInput without touching any port.
 func parseScan(cmd ReceiveScanCommand, year int) (scanInput, error) {
-	in := scanInput{qty: cmd.Qty, lot: cmd.Lot, expiry: cmd.Expiry, counted: cmd.CountedContents}
+	typed := receipt.GoodsDates{BestBefore: cmd.BestBefore, ProductionDate: cmd.ProductionDate}
+	if err := typed.Validate(); err != nil {
+		return scanInput{}, err
+	}
+	in := scanInput{
+		qty: cmd.Qty, lot: cmd.Lot, expiry: cmd.Expiry, counted: cmd.CountedContents,
+		bestBefore: cmd.BestBefore, productionDate: cmd.ProductionDate,
+	}
 	if len(in.counted) > MaxCountedContents {
 		return scanInput{}, fmt.Errorf("%w: at most %d counted contents", ErrInvalidScan, MaxCountedContents)
 	}
@@ -84,6 +91,12 @@ func parseRawScan(in scanInput, cmd ReceiveScanCommand, year int) (scanInput, er
 		in.expiry = scan.Expiry.String()
 	}
 	in.label.Expiry = in.expiry
+	if in.bestBefore == "" {
+		in.bestBefore = in.label.BestBefore
+	}
+	if in.productionDate == "" {
+		in.productionDate = in.label.ProductionDate
+	}
 	return in, nil
 }
 

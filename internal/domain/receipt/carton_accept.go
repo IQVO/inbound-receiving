@@ -90,17 +90,23 @@ func (r *Receipt) acceptCarton(idx int, in CartonScan, at time.Time) (ScanResult
 			return ScanResult{}, err
 		}
 	}
+	accepted, refused := judgeContents(c.kind, manifest, in)
+	if len(refused) > 0 {
+		return r.reject(at, nil, refused...), nil
+	}
 	contents := make([]CartonContent, 0, len(manifest))
 	var events []Event
-	for _, x := range manifest {
+	for i, x := range manifest {
 		if err := bookLine(lines, x.LineNo, x.Qty, in.Condition); err != nil {
 			return ScanResult{}, err
 		}
+		lines[x.LineNo-1].recordDated(accepted[i].dates, x.Qty, in.Condition)
 		x.Condition = in.Condition
 		contents = append(contents, x)
 		line := ReceiptLineReceived{
 			Header: r.header(at), LineNo: x.LineNo, SKU: x.SKU, Quantity: x.Qty, Condition: in.Condition,
 			OwnerRef: r.ownerRef, SSCC: in.SSCC,
+			Dates: accepted[i].dates, ShelfLifeOverride: accepted[i].override,
 		}
 		if pack, ok := in.CasePacks[x.SKU]; ok && c.kind == asn.CartonHomogeneousCase {
 			line.PackGTIN, line.Cases = pack.GTIN, 1

@@ -2,6 +2,7 @@ package receipt
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -183,7 +184,7 @@ func TestRejectLabelRecordsOneFindingAndBooksNothing(t *testing.T) {
 func assertNothingBooked(t *testing.T, r *Receipt, linesBefore []Line) {
 	t.Helper()
 	for i, l := range r.Lines() {
-		if l != linesBefore[i] {
+		if !reflect.DeepEqual(l, linesBefore[i]) {
 			t.Fatalf("line %d changed: %+v", i, l)
 		}
 	}

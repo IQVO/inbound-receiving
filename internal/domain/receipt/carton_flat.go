@@ -61,10 +61,15 @@ func (r *Receipt) acceptFlatCarton(in CartonScan, lineNo int, at time.Time) (Sca
 	if err := shared.ValidateQuantity(qty); err != nil {
 		return ScanResult{}, err
 	}
+	accepted, refusal := in.ShelfLife.judge(in.LabelContentSKU, in.Dates, in.Condition)
+	if refusal != nil {
+		return r.reject(at, nil, refusal.finding(in.SSCC)), nil
+	}
 	lines := r.Lines()
 	if err := bookLine(lines, lineNo, qty, in.Condition); err != nil {
 		return ScanResult{}, err
 	}
+	lines[lineNo-1].recordDated(accepted.dates, qty, in.Condition)
 	content := CartonContent{LineNo: lineNo, SKU: in.LabelContentSKU, GTIN: in.LabelContentGTIN, Qty: qty, Condition: in.Condition}
 	c := Carton{
 		lpn: in.SSCC.String(), sscc: in.SSCC, kind: asn.CartonHomogeneousCase, status: CartonAccepted,
@@ -73,6 +78,7 @@ func (r *Receipt) acceptFlatCarton(in CartonScan, lineNo int, at time.Time) (Sca
 	events := []Event{ReceiptLineReceived{
 		Header: r.header(at), LineNo: lineNo, SKU: in.LabelContentSKU, Quantity: qty, Condition: in.Condition,
 		OwnerRef: r.ownerRef, SSCC: in.SSCC,
+		Dates: accepted.dates, ShelfLifeOverride: accepted.override,
 	}}
 	events = append(events, r.cartonReceived(c, at))
 	r.lines = lines

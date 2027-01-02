@@ -142,6 +142,23 @@ type ReceiveLineCommand struct {
 	Quantity        int64
 	Condition       string
 	ExpectedVersion int64
+	// Lot and dates of the goods and the reason code that accepts short-dated
+	// ones (ADR 0031); all optional.
+	Lot                     string
+	Expiry                  string
+	BestBefore              string
+	ProductionDate          string
+	ShelfLifeOverrideReason string
+}
+
+// intake validates the typed lot, dates and reason of the command.
+func (cmd ReceiveLineCommand) intake() (receipt.GoodsDates, receipt.ShelfLifeReason, error) {
+	dates := receipt.GoodsDates{Lot: cmd.Lot, Expiry: cmd.Expiry, BestBefore: cmd.BestBefore, ProductionDate: cmd.ProductionDate}
+	if err := dates.Validate(); err != nil {
+		return receipt.GoodsDates{}, "", err
+	}
+	override, err := receipt.ParseShelfLifeReason(cmd.ShelfLifeOverrideReason)
+	return dates, override, err
 }
 
 // ReceiveLine records a quantity received against a receipt line. It is
@@ -168,6 +185,10 @@ func (uc *ReceiveLine) Handle(ctx context.Context, cmd ReceiveLineCommand) (*rec
 	if err != nil {
 		return nil, err
 	}
+	dates, override, err := cmd.intake()
+	if err != nil {
+		return nil, err
+	}
 	var out *receipt.Receipt
 	err = uc.UoW.Do(ctx, func(ctx context.Context) error {
 		r, err := uc.Receipts.Get(ctx, id)
@@ -178,7 +199,11 @@ func (uc *ReceiveLine) Handle(ctx context.Context, cmd ReceiveLineCommand) (*rec
 		if err := checkVersion(cmd.ExpectedVersion, loaded); err != nil {
 			return err
 		}
-		events, err := r.ReceiveLine(cmd.LineNo, cmd.Quantity, condition, uc.now())
+		life, err := uc.shelfLife(ctx, r, override)
+		if err != nil {
+			return err
+		}
+		events, err := r.ReceiveLineDated(cmd.LineNo, cmd.Quantity, condition, receipt.LineIntake{Dates: dates, ShelfLife: life}, uc.now())
 		if err != nil {
 			return err
 		}
