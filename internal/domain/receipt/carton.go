@@ -208,6 +208,10 @@ type CartonScan struct {
 	Counted []CountedContent
 	// Label is what the GS1-128 label said besides the SSCC (ADR 0024).
 	Label LabelData
+	// Dates are the lot and dates scanned or typed at the dock, and ShelfLife
+	// what they are judged against (ADR 0031).
+	Dates     GoodsDates
+	ShelfLife ShelfLife
 }
 
 // CaseScan is the resolved input of ReceiveCases: Cases cases of one SKU,
@@ -223,6 +227,11 @@ type CaseScan struct {
 	LPNs      []string
 	// Label is what the case's label said (ADR 0024); every carton of the scan keeps it.
 	Label LabelData
+	// BestBefore and ProductionDate complete Lot and Expiry; ShelfLife is what
+	// they are judged against (ADR 0031).
+	BestBefore     string
+	ProductionDate string
+	ShelfLife      ShelfLife
 	// AssignedSSCC is set by AssignSscc only: the receiver's own SSCC, the LPN
 	// and the SSCC of the one case received.
 	AssignedSSCC gs1.SSCC

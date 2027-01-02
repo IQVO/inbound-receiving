@@ -78,6 +78,10 @@ var codings = map[Kind]Coding{
 	// ADR 0025: a flat-ASN scan without AI 02. No W13 code exists for a label
 	// that lacks an AI (the same reasoning as UnlabelledCarton).
 	KindMissingContentGtin: {"", DispositionNonConformant},
+	// ADR 0031: refusals for the goods' date have no W13 code.
+	KindExpiryMissing:  {"", DispositionNonConformant},
+	KindShortShelfLife: {"", DispositionNonConformant},
+	KindExpired:        {"", DispositionNonConformant},
 	// ADR 0026: the two tolerance kinds. W13 keeps its quantity codes (03
 	// over, 02 short) because the variance itself is still an over/under —
 	// what the policy adds is that it closed only with an override reason.
@@ -95,7 +99,7 @@ func CodingOf(k Kind) (Coding, bool) {
 // AllKinds returns every kind the aggregate can raise: the five line kinds of
 // ReceiptClosed and the advice's line entries (Short, Over, Damaged,
 // OverTolerance, UnderTolerance), the two advice-only line kinds and the
-// twelve carton kinds.
+// fifteen carton kinds.
 func AllKinds() []Kind {
 	return []Kind{
 		KindShort, KindOver, KindDamaged, KindIncorrectProduct, KindHold,
@@ -103,5 +107,6 @@ func AllKinds() []Kind {
 		KindUnexpectedCarton, KindMissingCarton, KindDuplicateSscc, KindUnknownGtin, KindCaseQtyMismatch,
 		KindMixedCaseDeclaredAsCasePack, KindUnlabelledCarton, KindCartonOverLimit, KindMixedCartonContentMismatch,
 		KindLabelNonCompliant, KindWrongDestination, KindMissingContentGtin,
+		KindExpiryMissing, KindShortShelfLife, KindExpired,
 	}
 }

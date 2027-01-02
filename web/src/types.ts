@@ -219,6 +219,9 @@ export const CARTON_DISCREPANCY_KINDS = [
   "UnlabelledCarton",
   "CartonOverLimit",
   "MixedCartonContentMismatch",
+  "ExpiryMissing",
+  "ShortShelfLife",
+  "Expired",
 ] as const;
 export type CartonDiscrepancyKind = (typeof CARTON_DISCREPANCY_KINDS)[number];
 

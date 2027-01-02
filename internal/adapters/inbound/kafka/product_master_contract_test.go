@@ -6,10 +6,14 @@ package kafka
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/claudioed/inbound-receiving/internal/adapters/outbound/memory"
 	"github.com/claudioed/inbound-receiving/internal/application/usecases"
+	"github.com/claudioed/inbound-receiving/internal/domain/receipt"
+	"github.com/claudioed/inbound-receiving/internal/domain/shared"
 	"github.com/claudioed/inbound-receiving/internal/domain/shared/gs1"
 )
 
@@ -27,7 +31,7 @@ func productPinned(t *testing.T) (map[string]any, map[string]any, map[string]str
 // two product-master consumers route on.
 func TestPinnedProductMasterSpecCoversSubscriptions(t *testing.T) {
 	_, _, types := productPinned(t)
-	for _, typ := range []string{TypeProductRegistered, TypePackLevelDeclared, TypePackLevelRetired} {
+	for _, typ := range []string{TypeProductRegistered, TypePackLevelDeclared, TypePackLevelRetired, TypeShelfLifeDeclared} {
 		if _, ok := types[typ]; !ok {
 			t.Errorf("routed type %s is not documented on channel %s", typ, ProductTopic)
 		}
@@ -136,4 +140,24 @@ func productGoldenGTIN(t *testing.T, doc, ch map[string]any, typ string) gs1.GTI
 		t.Fatalf("golden gtin: %v", err)
 	}
 	return gtin
+}
+
+// E5: the pinned ProductShelfLifeDeclared golden feeds the shelf-life copy.
+func TestProductMasterShelfLifeGoldenDecodes(t *testing.T) {
+	doc, ch, _ := productPinned(t)
+	raw, err := json.Marshal(pinnedGolden(t, doc, ch, TypeShelfLifeDeclared))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := memory.NewShelfLifeRules()
+	consumer := &PackagingConsumer{ShelfLife: &usecases.ApplyShelfLifeDeclared{
+		UoW: memory.NewUnitOfWork(), ProcessedEvents: memory.NewProcessedEventRepo(), Rules: rules,
+	}}
+	if err := consumer.HandleMessage(context.Background(), raw); err != nil {
+		t.Fatal(err)
+	}
+	got, err := rules.Rules(context.Background(), []shared.SKU{"SKU-1"})
+	if err != nil || got["SKU-1"].Basis != receipt.BasisBestBefore || got["SKU-1"].MinDaysAtReceipt != 180 || got["SKU-1"].TotalShelfLifeDays != 365 {
+		t.Fatalf("rule = %+v, %v", got, err)
+	}
 }

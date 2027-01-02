@@ -163,6 +163,9 @@ config:
   # nothing is booked. A label with no AI 410 is never refused for it. Empty =
   # the destination rule is off.
   receivingSiteGlns: ""
+  # RECEIVING_SITE_TIMEZONE (ADR 0031): IANA zone of the site; its calendar date
+  # is "today" when goods expiry dates are checked at the dock.
+  receivingSiteTimezone: "UTC"
   # RECEIVER_GS1_COMPANY_PREFIX (ADR 0024): the GS1 company prefix, 7 to 10
   # digits, that the receiver builds its own SSCCs from (POST
   # /receipts/{id}/sscc-assignments). It is a LICENSED GS1 asset: there is no

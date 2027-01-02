@@ -65,6 +65,10 @@ type ReceiptLineReceived struct {
 	PackGTIN  gs1.GTIN
 	Cases     int64
 	SSCC      gs1.SSCC
+	// Dates are set for a date-controlled product only (ADR 0031);
+	// ShelfLifeOverride when short-dated goods were accepted by reason code.
+	Dates             GoodsDates
+	ShelfLifeOverride ShelfLifeReason
 }
 
 // EventName returns "ReceiptLineReceived".

@@ -18,6 +18,8 @@ import (
 const (
 	TypePackLevelDeclared = "com.warehouse.wms.product-master.product.ProductPackLevelDeclared"
 	TypePackLevelRetired  = "com.warehouse.wms.product-master.product.ProductPackLevelRetired"
+	// TypeShelfLifeDeclared feeds the shelf-life copy (ADR 0031).
+	TypeShelfLifeDeclared = "com.warehouse.wms.product-master.product.ProductShelfLifeDeclared"
 )
 
 // packLevelDeclaredData is the part of product-master's ProductPackLevelDeclared
@@ -63,8 +65,10 @@ type PackagingConsumer struct {
 	Reader   Reader
 	Declared PackLevelDeclaredApplier
 	Retired  PackLevelRetiredApplier
-	Logger   *slog.Logger
-	Retry    RetryPolicy
+	// ShelfLife feeds the shelf-life copy (ADR 0031); nil ignores the type.
+	ShelfLife ShelfLifeDeclaredApplier
+	Logger    *slog.Logger
+	Retry     RetryPolicy
 
 	reader lazyReader // builds the real reader after the wait
 	wait   topicWait  // ADR 0028: no group join before the topic exists
@@ -128,6 +132,8 @@ func (c *PackagingConsumer) HandleMessage(ctx context.Context, value []byte) err
 		return c.declared(ctx, logger, e.ID(), func(d *packLevelDeclaredData) error { return decodeData(e, d) })
 	case TypePackLevelRetired:
 		return c.retired(ctx, logger, e.ID(), func(d *packLevelRetiredData) error { return decodeData(e, d) })
+	case TypeShelfLifeDeclared:
+		return c.shelfLife(ctx, logger, e.ID(), func(d *shelfLifeDeclaredData) error { return decodeData(e, d) })
 	default:
 		return nil
 	}

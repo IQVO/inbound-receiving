@@ -217,11 +217,13 @@ func receiptRow(ev receipt.Event) (row, error) {
 			ReceiptID: id, AsnNumber: number, LineNo: e.LineNo, SKU: string(e.SKU),
 			Quantity: e.Quantity, Condition: string(e.Condition), ReceivedAt: ts(e.At),
 			OwnerRef: string(e.OwnerRef), PackGTIN: e.PackGTIN.String(), Cases: e.Cases, SSCC: e.SSCC.String(),
+			goodsDatesData: goodsDatesData(e.Dates), ShelfLifeOverrideReason: string(e.ShelfLifeOverride),
 		}
 	case receipt.ReceiptLineHeld:
 		r.data = lineHeldData{
 			ReceiptID: id, AsnNumber: number, LineNo: e.LineNo, SKU: string(e.SKU),
 			Quantity: e.Quantity, Reason: string(e.Reason), OwnerRef: string(e.OwnerRef), HeldAt: ts(e.At),
+			goodsDatesData: goodsDatesData(e.Dates),
 		}
 	case receipt.ReceiptCartonReceived:
 		contents := make([]cartonContentData, 0, len(e.Contents))

@@ -45,6 +45,7 @@ below give the evidence.
 | [0028](./0028-consumer-groups-wait-for-their-topics-before-joining.md) | Consumer groups wait for their consumed topics to exist before joining (topic metadata poll, no upper bound, clean cancel) | Accepted (2026-11-28); closes 0011's known limit (see [Status notes](#status-notes)) |
 | [0029](./0029-receiving-holds-are-published-as-receipt-line-held.md) | Receiving holds are published as `ReceiptLineHeld` (the Hold command takes `QC_PENDING` or `SUSPECT`; each hold is its own outbox fact) | Accepted (2026-12-12); supersedes 0003's "Good only" bullet; extends 0004, 0023 |
 | [0030](./0030-fleet-observability-standard-v2.md) | Fleet observability standard v2: trace ids on logs, one HTTP chain, redacted otelpgx, producer/consumer, MCP and A2A spans, value-free error text | Accepted (2026-12-25) |
+| [0031](./0031-goods-dates-are-captured-and-checked-at-receiving.md) | Goods dates are captured and checked at receiving | Accepted (2027-01-02) |
 
 ## Status notes
 

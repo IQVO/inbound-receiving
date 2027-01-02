@@ -29,6 +29,11 @@ type Writer struct {
 	Receipts     ports.ReceiptRepository
 	Stows        ports.StowStore
 	Policies     ports.ReceivingPolicyRepository
+	// ShelfLife is the local copy of the shelf-life rules (ADR 0031): nil
+	// judges no date, which only a test may do. SiteLocation is the zone whose
+	// calendar date is "today" (nil = UTC).
+	ShelfLife    ports.ShelfLifeDirectory
+	SiteLocation *time.Location
 	// Advice holds the receiving advice markers (ADR 0023): when it is nil no
 	// advice is issued and no overdue is raised, which only a test may do;
 	// cmd/api always sets it. AdviceSLA is the committed window (a zero or

@@ -58,6 +58,7 @@ func startConsumers(ad adapters, cfg config, logger *slog.Logger) []*worker {
 	declared := &usecases.ApplyPackLevelDeclared{UoW: ad.uow, ProcessedEvents: ad.processed, Packaging: ad.packaging}
 	retired := &usecases.ApplyPackLevelRetired{UoW: ad.uow, ProcessedEvents: ad.processed, Packaging: ad.packaging}
 	pk := inboundkafka.NewPackagingConsumer(cfg.kafkaBrokers, cfg.packagingGroup, declared, retired, logger)
+	pk.ShelfLife = &usecases.ApplyShelfLifeDeclared{UoW: ad.uow, ProcessedEvents: ad.processed, Rules: ad.shelfLife}
 	logger.Info("packaging consumer running", "topic", inboundkafka.ProductTopic, "group_id", cfg.packagingGroup, "brokers", cfg.kafkaBrokers)
 
 	da := inboundkafka.NewDockAppointmentConsumer(cfg.kafkaBrokers, cfg.appointmentGroup, inboundkafka.DockAppointmentAppliers{

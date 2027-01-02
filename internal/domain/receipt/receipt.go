@@ -127,6 +127,8 @@ type LineState struct {
 	ReceivedDamaged int64
 	// Held is the part of ReceivedGood declared held (ADR 0023).
 	Held int64
+	// Dated is the part of ReceivedGood that has a lot or date (ADR 0031).
+	Dated []DatedQuantity
 }
 
 // Line is one receipt line: what the ASN announced and what arrived.
@@ -137,6 +139,7 @@ type Line struct {
 	receivedGood    int64
 	receivedDamaged int64
 	held            int64
+	dated           []DatedQuantity
 }
 
 // LineNo returns the 1-based line number, equal to the ASN's.
@@ -310,6 +313,13 @@ func (r *Receipt) Version() int64 { return r.version }
 // raises ReceiptLineReceived. Over-receipt is accepted; it shows as an Over
 // discrepancy on close.
 func (r *Receipt) ReceiveLine(lineNo int, qty int64, condition Condition, at time.Time) ([]Event, error) {
+	return r.ReceiveLineDated(lineNo, qty, condition, LineIntake{}, at)
+}
+
+// ReceiveLineDated is ReceiveLine for goods with a lot or dates: a
+// date-controlled product is refused with a *ShelfLifeError when its date is
+// missing, past or too close (ADR 0031).
+func (r *Receipt) ReceiveLineDated(lineNo int, qty int64, condition Condition, in LineIntake, at time.Time) ([]Event, error) {
 	if r.state != StateOpen {
 		return nil, ErrReceiptClosed
 	}
@@ -326,11 +336,16 @@ func (r *Receipt) ReceiveLine(lineNo int, qty int64, condition Condition, at tim
 	if line.Received()+qty > shared.MaxQuantity {
 		return nil, shared.ErrInvalidQuantity
 	}
+	accepted, refusal := in.ShelfLife.judge(line.sku, in.Dates, condition)
+	if refusal != nil {
+		return nil, refusal
+	}
 	if condition == ConditionGood {
 		line.receivedGood += qty
 	} else {
 		line.receivedDamaged += qty
 	}
+	line.recordDated(accepted.dates, qty, condition)
 	r.lastReceivedAt = at.UTC()
 	r.version++
 	received := ReceiptLineReceived{
@@ -340,6 +355,9 @@ func (r *Receipt) ReceiveLine(lineNo int, qty int64, condition Condition, at tim
 		Quantity:  qty,
 		Condition: condition,
 		OwnerRef:  r.ownerRef,
+
+		Dates:             accepted.dates,
+		ShelfLifeOverride: accepted.override,
 	}
 	return []Event{received}, nil
 }

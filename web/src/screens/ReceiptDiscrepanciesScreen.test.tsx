@@ -29,7 +29,7 @@ describe("ReceiptDiscrepanciesScreen", () => {
     expect(await screen.findByText(/No carton findings on this receipt/)).toBeInTheDocument();
     const guide = screen.getAllByRole("table")[0];
     const rows = within(guide).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(12);
     CARTON_DISCREPANCY_KINDS.forEach((k, i) => {
       expect(within(rows[i]).getByText(k)).toBeInTheDocument();
       expect(within(rows[i]).getByText(DISCREPANCY_GUIDE[k].action)).toBeInTheDocument();

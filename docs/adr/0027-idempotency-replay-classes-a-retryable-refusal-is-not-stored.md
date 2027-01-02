@@ -120,6 +120,11 @@ state is read.
 | `invalid-door-code` | 400 | FINAL | Request fields. |
 | `invalid-override-reason` | 400 | FINAL | A closed list compiled into the service. |
 | `invalid-tolerance-band` | 400 | FINAL | Request fields. |
+| `invalid-goods-dates` | 400 | FINAL | Request fields (ADR 0031). |
+| `invalid-shelf-life-override-reason` | 400 | FINAL | A closed list compiled into the service (ADR 0031). |
+| `expiry-missing` | 422 | RETRYABLE | The product's shelf-life rule can be withdrawn (ADR 0031). |
+| `goods-expired` | 422 | RETRYABLE | The product's shelf-life rule can be withdrawn (ADR 0031). |
+| `short-shelf-life` | 422 | RETRYABLE | The product's shelf-life rule can change (ADR 0031). |
 | `invalid-carrier` | 400 | FINAL | Request fields. |
 | `invalid-window` | 400 | FINAL | Request fields. |
 | `appointment-requires-asns` | 400 | FINAL | Request fields. |

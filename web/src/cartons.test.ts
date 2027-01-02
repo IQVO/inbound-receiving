@@ -60,8 +60,8 @@ describe("groupByPallet / statusSummary", () => {
 });
 
 describe("guides", () => {
-  it("covers all nine carton discrepancy kinds with what and action copy", () => {
-    expect(CARTON_DISCREPANCY_KINDS).toHaveLength(9);
+  it("covers all twelve carton discrepancy kinds with what and action copy", () => {
+    expect(CARTON_DISCREPANCY_KINDS).toHaveLength(12);
     for (const k of CARTON_DISCREPANCY_KINDS) {
       expect(DISCREPANCY_GUIDE[k].what.length).toBeGreaterThan(10);
       expect(DISCREPANCY_GUIDE[k].action.length).toBeGreaterThan(10);

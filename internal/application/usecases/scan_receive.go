@@ -14,7 +14,7 @@ import (
 )
 
 func (uc *ReceiveScan) acceptCarton(ctx context.Context, r *receipt.Receipt, in scanInput, condition receipt.Condition, now time.Time) (receipt.ScanResult, error) {
-	scan := receipt.CartonScan{SSCC: in.sscc, Condition: condition, LabelCount: in.labelQty, LabelContentGTIN: in.labelGTIN, Label: in.label}
+	scan := receipt.CartonScan{SSCC: in.sscc, Condition: condition, LabelCount: in.labelQty, LabelContentGTIN: in.labelGTIN, Label: in.label, Dates: in.dates(), ShelfLife: in.life}
 	elsewhere, err := uc.Receipts.ReceivedSsccs(ctx, []gs1.SSCC{in.sscc})
 	if err != nil {
 		return receipt.ScanResult{}, err
@@ -157,6 +157,7 @@ func (uc *ReceiveScan) receiveCases(r *receipt.Receipt, in scanInput, level repo
 	res, err := r.ReceiveCases(receipt.CaseScan{
 		SKU: level.SKU, Pack: receipt.CasePack{GTIN: level.GTIN, UnitsPerPack: level.UnitsPerPack}, ChildGTIN: level.ChildGTIN,
 		Cases: cases, Condition: condition, Lot: in.lot, Expiry: in.expiry, LPNs: lpns, Label: in.label,
+		BestBefore: in.bestBefore, ProductionDate: in.productionDate, ShelfLife: in.life,
 	}, now)
 	return ScanCaseGTIN, res, err
 }
@@ -169,7 +170,12 @@ func (uc *ReceiveScan) receiveEaches(r *receipt.Receipt, in scanInput, level rep
 	if !ok {
 		return "", receipt.ScanResult{}, receipt.ErrLineNotOnAsn
 	}
-	events, err := r.ReceiveLine(lineNo, defaultQty(in.qty), condition, now)
+	events, err := r.ReceiveLineDated(lineNo, defaultQty(in.qty), condition, receipt.LineIntake{Dates: in.dates(), ShelfLife: in.life}, now)
+	var refusal *receipt.ShelfLifeError
+	if errors.As(err, &refusal) {
+		res, err := r.RejectShelfLife(refusal, gs1.SSCC{}, now)
+		return ScanEachGTIN, res, err
+	}
 	if err != nil {
 		return "", receipt.ScanResult{}, err
 	}

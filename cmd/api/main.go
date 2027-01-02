@@ -23,6 +23,7 @@
 //	PRODUCT_CONSUMER_GROUP        stable group of the product consumer (REQUIRED)
 //	DOCK_DOOR_MODE                kafka (default kafka): known inbound doors; permissive/off are boot errors
 //	DOCK_DOOR_CONSUMER_GROUP      stable group of the dock-door consumer (REQUIRED)
+//	RECEIVING_SITE_TIMEZONE       IANA zone whose date expiry is judged by (default UTC)
 //	PACKAGING_CONSUMER_GROUP      stable group of the packaging consumer feeding the PackagingView (REQUIRED)
 //	DOCK_APPOINTMENT_CONSUMER_GROUP stable group of the dock-appointment consumer feeding the appointments local copy from dock-scheduling (REQUIRED, ADR 0019)
 //	VISIT_ARRIVAL_CONSUMER_GROUP  stable group of the visit-arrival consumer feeding the visit_arrivals local copy from yard-management (REQUIRED, ADR 0021)
@@ -37,6 +38,9 @@
 package main
 
 import (
+	// The zone database travels with the binary (RECEIVING_SITE_TIMEZONE).
+	_ "time/tzdata"
+
 	"context"
 	"errors"
 	"fmt"

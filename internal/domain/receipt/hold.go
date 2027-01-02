@@ -41,6 +41,8 @@ type ReceiptLineHeld struct {
 	Quantity int64
 	Reason   HoldReason
 	OwnerRef shared.OwnerRef
+	// Dates are the lot and dates of the held units when they are known (ADR 0031).
+	Dates GoodsDates
 }
 
 // EventName returns "ReceiptLineHeld".
@@ -76,6 +78,7 @@ func (r *Receipt) HoldLine(lineNo int, qty int64, reason HoldReason, at time.Tim
 		Quantity: qty,
 		Reason:   reason,
 		OwnerRef: r.ownerRef,
+		Dates:    line.heldDates(),
 	}
 	return []Event{held}, nil
 }

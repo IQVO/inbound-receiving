@@ -155,7 +155,7 @@ func rehydrateReceipts(ctx context.Context, q querier, rows []receiptRow) ([]*re
 }
 
 func loadReceiptLines(ctx context.Context, q querier, ids []string) (map[string][]receipt.LineState, error) {
-	rows, err := q.Query(ctx, `SELECT receipt_id, line_no, sku, expected_qty, received_good, received_damaged, held_qty
+	rows, err := q.Query(ctx, `SELECT receipt_id, line_no, sku, expected_qty, received_good, received_damaged, held_qty, dated
 		FROM receipt_lines WHERE receipt_id = ANY($1) ORDER BY receipt_id, line_no`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("load receipt lines: %w", err)
@@ -165,8 +165,12 @@ func loadReceiptLines(ctx context.Context, q querier, ids []string) (map[string]
 	for rows.Next() {
 		var id string
 		var l receipt.LineState
-		if err := rows.Scan(&id, &l.LineNo, &l.SKU, &l.ExpectedQty, &l.ReceivedGood, &l.ReceivedDamaged, &l.Held); err != nil {
+		var dated []byte
+		if err := rows.Scan(&id, &l.LineNo, &l.SKU, &l.ExpectedQty, &l.ReceivedGood, &l.ReceivedDamaged, &l.Held, &dated); err != nil {
 			return nil, fmt.Errorf("scan receipt line: %w", err)
+		}
+		if l.Dated, err = datedFromJSON(dated); err != nil {
+			return nil, fmt.Errorf("receipt %s line %d dates: %w", id, l.LineNo, err)
 		}
 		out[id] = append(out[id], l)
 	}
@@ -192,17 +196,28 @@ func (r *ReceiptRepo) Save(ctx context.Context, x *receipt.Receipt, loadedVersio
 		if tag.RowsAffected() != 1 {
 			return repository.ErrConcurrentModification
 		}
-		for _, l := range x.Lines() {
-			if _, err := q.Exec(ctx, `UPDATE receipt_lines SET received_good = $3, received_damaged = $4, held_qty = $5
-				WHERE receipt_id = $1 AND line_no = $2`, string(x.ID()), l.LineNo(), l.ReceivedGood(), l.ReceivedDamaged(), l.Held()); err != nil {
-				return fmt.Errorf("update receipt line %d of %s: %w", l.LineNo(), x.ID(), err)
-			}
+		if err := updateReceiptLines(ctx, q, x); err != nil {
+			return err
 		}
 		if err := upsertReceiptCartons(ctx, q, x); err != nil {
 			return err
 		}
 		return insertReceiptFindings(ctx, q, x)
 	})
+}
+
+func updateReceiptLines(ctx context.Context, q querier, x *receipt.Receipt) error {
+	for _, l := range x.Lines() {
+		dated, err := datedToJSON(l.Dated())
+		if err != nil {
+			return fmt.Errorf("marshal line %d dates of %s: %w", l.LineNo(), x.ID(), err)
+		}
+		if _, err := q.Exec(ctx, `UPDATE receipt_lines SET received_good = $3, received_damaged = $4, held_qty = $5, dated = NULLIF($6, '')::jsonb
+			WHERE receipt_id = $1 AND line_no = $2`, string(x.ID()), l.LineNo(), l.ReceivedGood(), l.ReceivedDamaged(), l.Held(), dated); err != nil {
+			return fmt.Errorf("update receipt line %d of %s: %w", l.LineNo(), x.ID(), err)
+		}
+	}
+	return nil
 }
 
 func closedAt(x *receipt.Receipt) *time.Time {

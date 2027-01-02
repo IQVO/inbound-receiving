@@ -145,7 +145,7 @@ func (r *Receipt) Persisted() Persisted {
 	for _, l := range r.lines {
 		lines = append(lines, LineState{
 			LineNo: l.lineNo, SKU: string(l.sku), ExpectedQty: l.expectedQty,
-			ReceivedGood: l.receivedGood, ReceivedDamaged: l.receivedDamaged, Held: l.held,
+			ReceivedGood: l.receivedGood, ReceivedDamaged: l.receivedDamaged, Held: l.held, Dated: l.Dated(),
 		})
 	}
 	cartons := make([]CartonState, 0, len(r.cartons))

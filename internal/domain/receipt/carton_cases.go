@@ -56,14 +56,25 @@ func (r *Receipt) receiveCases(in CaseScan, at time.Time) (ScanResult, error) {
 		return ScanResult{}, err
 	}
 	qty := in.Cases * in.Pack.UnitsPerPack
+	dates := GoodsDates{Lot: in.Lot, Expiry: in.Expiry, BestBefore: in.BestBefore, ProductionDate: in.ProductionDate}
+	accepted, refusal := in.ShelfLife.judge(in.SKU, dates, in.Condition)
+	if refusal != nil {
+		// A label the receiver is about to print is a command, not a scan.
+		if !in.AssignedSSCC.IsZero() {
+			return ScanResult{}, refusal
+		}
+		return r.reject(at, nil, refusal.finding(in.AssignedSSCC)), nil
+	}
 	lines := r.Lines()
 	if err := bookLine(lines, lineNo, qty, in.Condition); err != nil {
 		return ScanResult{}, err
 	}
+	lines[lineNo-1].recordDated(accepted.dates, qty, in.Condition)
 	labelled := r.hasManifest()
 	events := []Event{ReceiptLineReceived{
 		Header: r.header(at), LineNo: lineNo, SKU: in.SKU, Quantity: qty, Condition: in.Condition,
 		OwnerRef: r.ownerRef, PackGTIN: in.Pack.GTIN, Cases: in.Cases, SSCC: in.AssignedSSCC,
+		Dates: accepted.dates, ShelfLifeOverride: accepted.override,
 	}}
 	res := ScanResult{Accepted: true}
 	for _, lpn := range in.LPNs {

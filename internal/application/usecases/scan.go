@@ -47,6 +47,11 @@ type ReceiveScanCommand struct {
 	CountedContents []CountedContent
 	OverrideReason  string
 	ExpectedVersion int64
+	// BestBefore and ProductionDate complete Lot and Expiry, and
+	// ShelfLifeOverrideReason accepts short-dated goods (ADR 0031).
+	BestBefore              string
+	ProductionDate          string
+	ShelfLifeOverrideReason string
 }
 
 // CountedContent is one line of the audit count of a mixed carton: Qty
@@ -113,6 +118,16 @@ type scanInput struct {
 	violation *receipt.LabelViolation
 	// startsWithSSCC tells a refused label's kind: it begins with AI 00.
 	startsWithSSCC bool
+
+	bestBefore     string
+	productionDate string
+	// life is what the scanned dates are judged against (ADR 0031).
+	life receipt.ShelfLife
+}
+
+// dates is what the scan knows about the age of the goods.
+func (in scanInput) dates() receipt.GoodsDates {
+	return receipt.GoodsDates{Lot: in.lot, Expiry: in.expiry, BestBefore: in.bestBefore, ProductionDate: in.productionDate}
 }
 
 // Handle runs the use case.
@@ -133,6 +148,10 @@ func (uc *ReceiveScan) Handle(ctx context.Context, cmd ReceiveScanCommand) (Scan
 	if err != nil {
 		return ScanOutcome{}, err
 	}
+	override, err := receipt.ParseShelfLifeReason(cmd.ShelfLifeOverrideReason)
+	if err != nil {
+		return ScanOutcome{}, err
+	}
 	var out ScanOutcome
 	err = uc.UoW.Do(ctx, func(ctx context.Context) error {
 		r, err := uc.Receipts.Get(ctx, id)
@@ -143,7 +162,11 @@ func (uc *ReceiveScan) Handle(ctx context.Context, cmd ReceiveScanCommand) (Scan
 		if err := checkVersion(cmd.ExpectedVersion, loaded); err != nil {
 			return err
 		}
-		kind, res, err := uc.dispatch(ctx, r, in, condition)
+		scanned := in
+		if scanned.life, err = uc.shelfLife(ctx, r, override); err != nil {
+			return err
+		}
+		kind, res, err := uc.dispatch(ctx, r, scanned, condition)
 		if err != nil {
 			return err
 		}

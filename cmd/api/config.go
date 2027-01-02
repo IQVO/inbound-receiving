@@ -34,6 +34,8 @@ type config struct {
 	// the receiver assigns, empty = AssignSscc answers 409); both ADR 0024.
 	siteGLNs      receipt.SiteGLNs
 	companyPrefix receipt.CompanyPrefix
+	// siteLocation is RECEIVING_SITE_TIMEZONE (ADR 0031): whose date "today" is.
+	siteLocation *time.Location
 }
 
 // Boot errors for the variables the context cannot run without. Each message
@@ -90,7 +92,19 @@ func loadConfig(env func(string) string) (config, error) {
 	if cfg.companyPrefix, err = receipt.ParseCompanyPrefix(env(envReceiverCompanyPrefix)); err != nil {
 		return config{}, fmt.Errorf("%s: %w", envReceiverCompanyPrefix, err)
 	}
+	if cfg.siteLocation, err = parseSiteLocation(env(envReceivingSiteTimezone)); err != nil {
+		return config{}, fmt.Errorf("%s: %w", envReceivingSiteTimezone, err)
+	}
 	return cfg, nil
+}
+
+// parseSiteLocation reads an IANA zone name; unset is UTC. "Local" is refused:
+// it would make the date depend on the container.
+func parseSiteLocation(raw string) (*time.Location, error) {
+	if raw == "Local" {
+		return nil, errors.New("name an IANA time zone, not Local")
+	}
+	return time.LoadLocation(raw)
 }
 
 // Env names of the label settings (ADR 0024). Both are optional: unset turns the
@@ -99,6 +113,8 @@ func loadConfig(env func(string) string) (config, error) {
 const (
 	envReceivingSiteGLNs     = "RECEIVING_SITE_GLNS"
 	envReceiverCompanyPrefix = "RECEIVER_GS1_COMPANY_PREFIX"
+	// envReceivingSiteTimezone is optional (ADR 0031); unset is UTC.
+	envReceivingSiteTimezone = "RECEIVING_SITE_TIMEZONE"
 )
 
 // splitBrokers splits KAFKA_BROKERS on commas, trimming blanks.

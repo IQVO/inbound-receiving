@@ -81,6 +81,15 @@ type receiveScanRequest struct {
 	Expiry          string                  `json:"expiry"`
 	CountedContents []countedContentRequest `json:"countedContents"`
 	OverrideReason  string                  `json:"overrideReason"`
+	shelfLifeRequest
+}
+
+// shelfLifeRequest is the part of a receiving body that completes the goods'
+// dates and accepts short-dated ones (ADR 0031).
+type shelfLifeRequest struct {
+	BestBefore              string `json:"bestBefore"`
+	ProductionDate          string `json:"productionDate"`
+	ShelfLifeOverrideReason string `json:"shelfLifeOverrideReason"`
 }
 
 // closeReceiptRequest is the optional body of POST /receipts/{id}/closures:
@@ -108,6 +117,7 @@ type assignSsccRequest struct {
 	Condition string `json:"condition"`
 	Lot       string `json:"lot"`
 	Expiry    string `json:"expiry"`
+	shelfLifeRequest
 }
 
 type countedContentRequest struct {
@@ -150,4 +160,7 @@ type receiveLineRequest struct {
 	LineNo    int    `json:"lineNo"`
 	Quantity  int64  `json:"quantity"`
 	Condition string `json:"condition"`
+	Lot       string `json:"lot"`
+	Expiry    string `json:"expiry"`
+	shelfLifeRequest
 }
